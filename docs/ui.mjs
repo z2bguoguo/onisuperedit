@@ -122,7 +122,8 @@ function render(){
   btn.onclick=()=>go(key);nav.append(btn)
  }
  if(tab==='地图')return mapEditor({s,main,commit,check,paint,elements,toast,esc,state:mapState,locate:items=>{
-  go('全部对象');selected=new Set(items.map(o=>o.index));drawList()
+  const key=['工程','复制人','喷泉','建筑','动物','植物','物资'].find(k=>items.every(o=>categories[k](o)))
+  tab=key||'全部对象';query='';fieldKey='';selected=new Set(items.map(o=>o.index));render()
  }})
  if(tab==='变更'){
   main.innerHTML='<h2>变更记录</h2><p>点击版本恢复。历史缓存在当前页面，超过 128 MiB 会优先清除早期中间版本。</p>'

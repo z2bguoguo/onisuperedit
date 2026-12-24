@@ -1,4 +1,4 @@
-import {detailLayer,title} from './visual.mjs'
+import {detailLayer,title,icon} from './visual.mjs'
 import {finish,task} from './core.mjs'
 import {mapTools} from './tools.mjs'
 import {biomes,patch,pasteTerrain} from './core.mjs'
@@ -13,10 +13,10 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  <select id="size"><option value="0">1 × 1</option><option value="1">3 × 3</option><option value="2">5 × 5</option><option value="5">11 × 11</option></select>
  <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button></div>
  <div id="viewport"><canvas id="map"></canvas></div>
- <p id="hover">滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
+ <div id="hotbar"></div><p id="hover">滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
  <div class="row"><label><input id="markers" type="checkbox" checked> <span style="color:#ffc360">工程</span> / <span style="color:#ff87ae">复制人</span> / <span style="color:#63fbd2">喷泉</span></label>
  <button id="png">导出 PNG</button></div></section>
- <aside class="panel"><h3 id="count"></h3>
+ <aside class="panel"><h3 id="count"></h3><div id="picked"></div>
  <div class="row"><button id="clear">清空</button><button id="invert">反选</button><button id="objects">查看范围内对象</button></div>
  <label><input type="checkbox" id="append"> 保留上次选区</label>
  <hr><h3>编辑地形</h3><div class="muted">留空的字段保持原值。真空会清除温度、质量和病菌。</div>
@@ -107,6 +107,20 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   redraw()
   ctx.putImageData(state.image,0,0);ctx.fillStyle='#95ffe5a0'
   for(const i of cells)ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  const picked=$('#picked')
+  picked.replaceChildren()
+  if(cells.size===1){
+   const i=cells.values().next().value,c=s.cell(i)
+   const label=document.createElement('div')
+   label.innerHTML=icon(elements[c.id]||'')
+   label.append(document.createTextNode(name(c.id)+' · '+c.mass.toFixed(2)+' kg · '+(c.temp-273.15).toFixed(1)+' °C'))
+   picked.append(label)
+   for(const o of at.get(i)||[]){
+    const b=document.createElement('button')
+    b.innerHTML=icon(o.name);b.append(document.createTextNode(title(o.name)))
+    b.onclick=()=>locate([o]);picked.append(b)
+   }
+  }
   $('#count').textContent='已选 '+cells.size.toLocaleString()+' 格'
  }
  function transform(){redraw();canvas.style.transform='translate('+state.x+'px,'+state.y+'px) scale('+state.z+')'}
@@ -179,7 +193,14 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   const items=[...cells].flatMap(i=>at.get(i)||[])
   if(items.length)locate(items);else toast('选区内没有对象中心点')
  }
- $('#png').onclick=()=>{const a=document.createElement('a');a.download='map.png';a.href=canvas.toDataURL();a.click()}
+ $('#png').onclick=()=>{
+  const out=document.createElement('canvas'),d=out.getContext('2d')
+  out.width=box.clientWidth;out.height=box.clientHeight
+  d.imageSmoothingEnabled=false
+  d.drawImage(canvas,state.x,state.y,w*state.z,h*state.z)
+  d.drawImage($('#detail'),0,0)
+  const a=document.createElement('a');a.download='map.png';a.href=out.toDataURL();a.click()
+ }
  layer.onchange=$('#markers').onchange=base;tool.onchange=()=>state.tool=tool.value
  function apply(options,target=cells){
   if(!target.size)return toast('请先选择地形')
@@ -205,6 +226,30 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   state.y=box.clientHeight/2-(h-y-height/2)*state.z
   transform()
  }})
+ const hq=s.objects.find(o=>o.name==='Headquarters')
+ const home=()=>{
+  if(!hq)return fit()
+  state.z=Math.min(28,box.clientWidth/36,box.clientHeight/24)
+  state.x=box.clientWidth/2-hq.x*state.z;state.y=box.clientHeight/2-(h-hq.y)*state.z
+  transform()
+ }
+ for(const [key,text,fn] of [
+  ['Headquarters','基地',home],
+  ['Tile','建造',()=>openPalette('建筑')],['LightBug','动物',()=>openPalette('动物')],
+  ['PrickleFlower','植物',()=>openPalette('植物')],['SandStone','物资',()=>openPalette('物资')],
+  ['Oxygen','充氧',()=>$('#oxygen').click()],['RockCrusher','挖空',()=>$('#dig').click()],
+  ['Ladder','完工',()=>complete.click()]
+ ]){
+  const b=document.createElement('button');b.innerHTML=icon(key)+text;b.onclick=fn
+  $('#hotbar').append(b)
+ }
+ function openPalette(kind){
+  const select=$('#kind')
+  if(![...select.options].some(o=>o.value===kind))return toast('存档中没有可用的'+kind+'类型')
+  select.value=kind;select.onchange()
+  const panel=select.closest('details');panel.open=true;panel.scrollIntoView({block:'nearest'})
+ }
+ if(!state.z&&!state.focus&&hq)home()
  if(state.focus&&cells.size){
   let l=w,r=0,t=h,b=0
   for(const i of cells){const x=i%w,y=h-1-Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}

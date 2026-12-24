@@ -54,3 +54,10 @@ aside h3:first-child{background:#883960;margin:-16px -16px 14px;padding:10px 16p
 #drop{padding:34px 10px;border:2px dashed #89829a;background:#343341;border-radius:8px}
 #preview .thumb{height:78px;width:15%;margin:0 1%}code{overflow-wrap:anywhere}
 @media(max-width:900px){#viewport{height:46vh}#desk:has(#viewport) aside{max-height:none}}
+#hotbar{display:flex;gap:4px;padding-top:6px;overflow:auto}
+#hotbar button,#palette button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;padding:6px;min-width:48px}
+#palette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:215px;overflow:auto}
+#palette button{overflow-wrap:anywhere;margin:2px;line-height:1.2}
+#picked img{vertical-align:middle;margin-right:5px}
+#hover{margin:6px 0;font-size:13px}#viewport{height:59vh}
+@media(max-width:900px){#viewport{height:43vh}}

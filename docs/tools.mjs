@@ -1,4 +1,4 @@
-import {title} from './visual.mjs'
+import {title,icon} from './visual.mjs'
 import {spawn,spawnType,stars,worlds,migrate,openSave,check} from './core.mjs'
 function options(el,list){
  list.forEach(({title,w,h},i)=>el.add(new Option(title+' · '+w+' × '+h,i)))
@@ -10,7 +10,7 @@ export function mapTools({s,main,cells,commit,toast,focus}){
  worldsMenu.onchange=()=>{if(worldsMenu.value)focus(list[+worldsMenu.value])}
  $('#mode').after(worldsMenu)
  const box=document.createElement('details')
- box.innerHTML='<summary>在选区生成对象</summary><p>每格生成一个选定对象。建筑以锚点为准，需自行留足空间。</p><select id="kind"></select><select id="model"></select><label id="amount">每格数量<input type="number" min="0.001" value="100" step="any"></label><button id="place">批量生成</button>'
+ box.innerHTML='<summary>在选区生成对象</summary><p>每格生成一个选定对象。建筑以锚点为准，需自行留足空间。</p><select id="kind"></select><div id="palette"></div><select id="model"></select><label id="amount">每格数量<input type="number" min="0.001" value="100" step="any"></label><button id="place">批量生成</button>'
  $('#append').parentElement.after(box)
  const models=new Map()
  for(const o of s.objects){
@@ -22,14 +22,23 @@ export function mapTools({s,main,cells,commit,toast,focus}){
  const kind=$('#kind'),model=$('#model')
  for(const type of models.keys())kind.add(new Option(type,type))
  kind.onchange=()=>{
+  const palette=$('#palette')
+  palette.replaceChildren()
   model.replaceChildren();$('#amount').hidden=kind.value!=='物资'
-  for(const [name,o] of [...(models.get(kind.value)||[])].sort(([a],[b])=>a.localeCompare(b)))model.add(new Option(title(name),o.index))
+  for(const [name,o] of [...(models.get(kind.value)||[])].sort(([a],[b])=>a.localeCompare(b))){
+   model.add(new Option(title(name),o.index))
+   const b=document.createElement('button')
+   b.innerHTML=icon(name);b.append(document.createTextNode(title(name)));b.title=title(name)
+   b.onclick=()=>{model.value=o.index;model.onchange()};palette.append(b)
+  }
+  model.onchange=()=>[...palette.children].forEach((b,i)=>b.classList.toggle('active',i===model.selectedIndex))
+  model.onchange()
  }
  kind.onchange()
  $('#place').onclick=()=>{
   if(!cells.size||!model.value)return toast('请选择地图格和对象类型')
   const source=s.objects[+model.value],units=kind.value==='物资'?+$('#amount input').value:null
-  if(confirm('生成 '+cells.size+' 个 '+source.name+'。仅生成基础组件，不检查完整碰撞范围、支撑和管线连接，建议使用副本。'))commit('生成 '+source.name+' × '+cells.size,()=>spawn(s,[...cells].map(i=>({source,i,units}))),true)
+  if(confirm('生成 '+cells.size+' 个 '+title(source.name)+'。仅生成基础组件，不检查完整碰撞范围、支撑和管线连接，建议使用副本。'))commit('生成 '+source.name+' × '+cells.size,()=>spawn(s,[...cells].map(i=>({source,i,units}))),true)
  }
 }
 export function starGrid({s,main,commit,toast}){
