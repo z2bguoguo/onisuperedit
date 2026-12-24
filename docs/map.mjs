@@ -1,10 +1,11 @@
+import {biomes,patch,pasteTerrain} from './core.mjs'
 const palette={Vacuum:'#101827',Oxygen:'#4e96b2',Water:'#2584da',DirtyWater:'#788745',ContaminatedOxygen:'#849957',CarbonDioxide:'#454964',Hydrogen:'#c16199',ChlorineGas:'#a8c65c',Dirt:'#885947',SandStone:'#c79770',Sand:'#debc7c',IgneousRock:'#84586b',Granite:'#705675',Obsidian:'#523969',Unobtanium:'#27263d',Ice:'#a1e1ef',SlimeMold:'#739547',Algae:'#536e43',Cuprite:'#d67852',GoldAmalgam:'#e2bd57',CrudeOil:'#453044',Magma:'#ff673e',Katairite:'#43435c',SedimentaryRock:'#9c7d60'}
 const cn={Vacuum:'真空',Oxygen:'氧气',Water:'水',DirtyWater:'污染水',ContaminatedOxygen:'污染氧',Hydrogen:'氢气',CarbonDioxide:'二氧化碳',ChlorineGas:'氯气',SandStone:'砂岩',Sand:'沙子',Ice:'冰',Dirt:'泥土',Granite:'花岗岩',IgneousRock:'火成岩',Unobtanium:'中子物质',Algae:'藻类',Cuprite:'铜矿',CrudeOil:'原油',Magma:'岩浆'}
 export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate}){
  const $=q=>main.querySelector(q),{w,h}=s
  const cells=state.cells??=new Set()
  main.innerHTML=`<div class="grid"><section class="panel"><div class="row">
- <select id="mode"><option>元素</option><option>温度</option><option>质量</option><option>病菌</option><option>可见度</option><option>损伤</option></select>
+ <select id="mode"><option>元素</option><option>温度</option><option>质量</option><option>病菌</option><option>可见度</option><option>损伤</option><option>生物群系</option></select>
  <select id="tool"><option>框选</option><option>画笔</option><option>连通区域</option><option>全图同元素</option><option>平移</option></select>
  <select id="size"><option value="0">1 × 1</option><option value="1">3 × 3</option><option value="2">5 × 5</option><option value="5">11 × 11</option></select>
  <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button></div>
@@ -23,7 +24,8 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  <label>可见度<select id="visible"><option value="">保持不变</option><option value="255">揭开迷雾</option><option value="0">隐藏</option></select></label>
  <label>损伤<input type="number" step="any" id="damage" placeholder="0 至 1"></label>
  <button id="apply" class="primary">应用到选区</button><button id="oxygen">填充氧气</button>
- <button id="dig">清为真空</button><button id="reveal">全图可见</button>
+ <button id="copy">复制并平移地形</button><button id="dig">清为真空</button><button id="reveal">全图可见</button>
+ <details><summary>批量更改生物群系</summary><p>框选相交的区域，使用存档已有的组合替换整个多边形，不改变地形。</p><select id="biome"></select><button id="zone">替换相交群系</button></details>
  </aside></div>`
  const canvas=$('#map'),box=$('#viewport'),ctx=canvas.getContext('2d'),layer=$('#mode'),tool=$('#tool')
  canvas.width=w;canvas.height=h
@@ -34,6 +36,36 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   const i=s.at(o);if(!at.has(i))at.set(i,[]);at.get(i).push(o)
  }
  const name=id=>cn[elements[id]]||elements[id]||'#'+id
+ let zones=[]
+ try{zones=biomes(s)}catch{toast('未识别群系，其他地图功能仍可用')}
+ const poly=z=>{
+  const path=new Path2D()
+  for(const [x,y] of z.points)path.lineTo(x,h-y)
+  path.closePath()
+  return path
+ }
+ for(const pair of new Set(zones.map(z=>z.zone.v+','+z.index.v))){
+  const [type,id]=pair.split(',')
+  $('#biome').add(new Option('区域 '+type+' / 群系 '+id,pair))
+ }
+ $('#zone').disabled=!zones.length
+ $('#zone').onclick=()=>{
+  const matched=zones.filter(z=>{
+   const path=poly(z),xs=z.points.map(p=>p[0]),ys=z.points.map(p=>p[1])
+   for(let y=Math.max(0,Math.floor(Math.min(...ys)));y<Math.min(h,Math.ceil(Math.max(...ys)));y++)
+    for(let x=Math.max(0,Math.floor(Math.min(...xs)));x<Math.min(w,Math.ceil(Math.max(...xs)));x++)
+     if(cells.has(y*w+x)&&ctx.isPointInPath(path,x+.5,h-y-.5))return true
+   return false
+  })
+  if(!matched.length)return toast('选区未覆盖已知群系')
+  const [type,id]=$('#biome').value.split(',').map(Number)
+  if(confirm('替换 '+matched.length+' 个完整群系区域（可能超出选区），仅修改区域类型与群系编号。继续？'))commit('群系 × '+matched.length,()=>patch(s,matched.flatMap(z=>[[z.zone,type],[z.index,id]])))
+ }
+ $('#copy').onclick=()=>{
+  if(!cells.size)return toast('请先选择地形')
+  const dx=prompt('水平偏移格数','1'),dy=prompt('垂直偏移格数','0')
+  if(dx&&dy&&Number.isInteger(+dx)&&Number.isInteger(+dy)&&confirm('覆盖目标区域的元素、温度、质量和病菌，不复制对象。继续？'))commit('复制地形 × '+cells.size,()=>pasteTerrain(s,cells,+dx,+dy))
+ }
  function base(){
   const mode=state.layer=layer.value
   const visible=s.layers.get('GridVisible'),damage=s.layers.get('GridDamage')
@@ -47,6 +79,10 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
    if(mode==='可见度'&&visible)color='hsl(173 55% '+s.b[visible[0]+i]/3+'%)'
    if(mode==='损伤'&&damage)color='hsl(14 80% '+(5+s.d.getFloat32(damage[0]+4*i,true)*70)+'%)'
    ctx.fillStyle=color;ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  }
+  if(mode==='生物群系')for(const z of zones){
+   ctx.fillStyle='hsla('+z.zone.v*137+' 55% 54% / 80%)'
+   ctx.strokeStyle='#172536';const path=poly(z);ctx.fill(path);ctx.stroke(path)
   }
   if($('#markers').checked)for(const [i,items] of at){
    const c=items.some(o=>o.part('MinionIdentity'))?'#ff87ae':items.some(o=>o.part('Geyser'))?'#63fbd2':items.some(o=>o.name==='DigPlacer'||o.part('Constructable'))?'#ffc360':''
@@ -115,6 +151,10 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   if(!valid(x,y))return
   const i=y*w+x,c=s.cell(i)
   $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+(at.get(i)||[]).map(o=>o.name).join(' / ')
+  if(layer.value==='生物群系'){
+   const z=zones.find(t=>ctx.isPointInPath(poly(t),x+.5,h-y-.5))
+   if(z)$('#hover').textContent+='　区域 '+z.zone.v+' / 群系 '+z.index.v
+  }
   if(!drag)return
   if(drag.before){cells.clear();for(const j of drag.before)cells.add(j);rect(drag.x,drag.y,x,y);draw()}
   else brush(x,y)

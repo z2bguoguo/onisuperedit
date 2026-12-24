@@ -1,3 +1,8 @@
+import {timelapse} from './local.mjs'
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+let dispose
+import {skills} from './skills.mjs'
+import {material,swapGeysers,changeSet,settings,setOptions} from './core.mjs'
 import {openSave,check,patch,paint,finish,task,remove,vacuum} from './core.mjs'
 import {archive,unpack} from './zip.mjs'
 import {elements} from './elements.mjs'
@@ -89,11 +94,15 @@ const categories={
  动物:o=>o.part('CreatureBrain'),植物:o=>o.part('Uprootable')||o.part('Growing'),
  喷泉:o=>o.part('Geyser'),星图:o=>o.parts.some(c=>c.key.includes('GridEntity'))||o.name.includes('SpacePOI'),
  仓储:o=>o.part('Storage'),物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
- 研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,全部对象:()=>true,变更:null
+ 研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,延时回放:null,世界设置:null,全部对象:()=>true,变更:null
 }
 function go(t){tab=t;selected.clear();query='';fieldKey='';render()}
 const globalFields=key=>s.fields(s.objects.find(o=>o.name==='SaveGame')?.part(key))
+let chores=new Map()
 function render(){
+ dispose?.();dispose=null
+ const groups=globalFields('ChoreGroupManager')
+ chores=new Map(groups.filter(f=>f.path.endsWith('.key.hash')).map(f=>[f.v,groups.find(g=>g.path===f.path.replace(/hash$/,'name'))?.v||f.v]))
  const info=s.info
  $('#summary').textContent=info.baseName+'　·　第 '+info.numberOfCycles+' 周期　·　摘要 '+info.numberOfDuplicants+' 人　·　'+s.w+' × '+s.h
  $('#undo').disabled=!cursor;$('#redo').disabled=cursor>=history.length-1
@@ -115,6 +124,16 @@ function render(){
   });return
  }
  if(tab==='日报')return reports()
+ if(tab==='延时回放'){dispose=timelapse(main);return}
+ if(tab==='世界设置'){
+  const options=settings(s),toggles=options.filter(x=>['Enabled','Disabled'].includes(x.f.v)&&x.name!=='SaveToCloud')
+  main.innerHTML='<h2>世界设置</h2><section class="panel"><p>仅开放已有的开关项。世界种子、难度和云存档选项仅供查看。</p><div class="row"><button id="on">选中项启用</button><button id="off">选中项禁用</button></div>'+options.map(x=>'<label class="item"><input type="checkbox" value="'+toggles.indexOf(x)+'" '+(toggles.includes(x)?'':'disabled')+'><b>'+esc(x.name)+'</b>'+esc(x.f.v)+'</label>').join('')+'</section>'
+  for(const [id,value] of [['#on','Enabled'],['#off','Disabled']])$(id).onclick=()=>{
+   const rows=[...main.querySelectorAll('input:checked')].map(x=>toggles[+x.value])
+   if(rows.length&&confirm('修改 '+rows.length+' 个世界设置，可能影响成就和难度。继续？'))commit('世界开关 '+value+' × '+rows.length,()=>setOptions(s,rows,value))
+  }
+  return
+ }
  const filter=categories[tab]
  if(typeof filter==='string'){
   const groups=new Map()
@@ -150,20 +169,25 @@ function drawList(){
  list.onchange=e=>{const i=+e.target.value;selected.has(i)?selected.delete(i):selected.add(i);inspect()}
  inspect()
 }
-function fields(row){
- if(row.fields)return row.fields
+function fields(row,shared){
+ if(row.fields&&!row.o)return row.fields
  const o=row.o,all=[]
  for(const c of o.parts){
+  if(shared&&!shared.has(c.key))continue
   if(['WorldGenSpawner','ReportManager','Research','ScheduleManager','StateMachineController'].includes(c.key))continue
   const list=s.fields(c)
   const keys=new Map(list.filter(f=>/\.key(\.hash)?$/.test(f.path)).map(f=>[f.path.split(']')[0],f.v]))
   for(const f of list){
    if(/\.value(\.|$)/.test(f.path)&&keys.has(f.path.split(']')[0]))f.path=f.path.replace(/\[\d+\]/,'['+keys.get(f.path.split(']')[0])+']')
    if(/\.key(\.|$)|\.hash$|\.InstanceID$|\.attributeId$|NetworkIdentity|\.serializedTags|\.assignableProxy/.test(f.path))continue
+   if(c.key==='ChoreConsumer')f.path=f.path.replace(/\[(-?\d+)\].value.priority/,(_,id)=>'.'+(chores.get(+id)||id)).replace('ChoreConsumer.choreGroupPriorities','工作优先级')
+   if(c.key==='Accessorizer'&&f.path.endsWith('.Guid'))f.path='外观.'+f.v.split('.').pop().replace(/_\d+$/,'')
+   if(c.key==='WearableAccessorizer'&&f.path.endsWith('.Guid'))f.path='服饰.'+f.path.split('value').pop()
+   if(o.part('BuildingComplete')&&(/PrimaryElement.ElementID|constructionElements/.test(f.path)))continue
    all.push(f)
   }
  }
- row.fields=all
+ if(!shared)row.fields=all
  return all
 }
 function inspect(){
@@ -181,7 +205,8 @@ function inspect(){
   if(n)action('完成选中工程',()=>complete(chosen.map(r=>r.o)))
  }
  if(!n){aside.insertAdjacentHTML('beforeend','<p>勾选左侧记录，可同时修改多个对象的同一参数。切换分类会清空选择。</p>');return}
- const maps=chosen.map(r=>new Map(fields(r).map(f=>[f.path,f])))
+ const sharedParts=chosen.every(r=>r.o)?new Set(chosen[0].o.parts.map(c=>c.key).filter(k=>chosen.every(r=>r.o.part(k)))):null
+ const maps=chosen.map(r=>new Map(fields(r,sharedParts).map(f=>[f.path,f])))
  const common=[...maps[0].keys()].filter(k=>maps.every(m=>m.get(k)?.t===maps[0].get(k).t))
  const top=k=>/^(状态|属性|MinionIdentity.name|MinionResume.total|complete|blocks|Geyser\.|Storage\.|PrimaryElement\.|Prioritizable|.*GridEntity\.m_location)/.test(k)?0:1
  common.sort((a,b)=>top(a)-top(b))
@@ -201,9 +226,10 @@ function inspect(){
    const fs=maps.map(m=>m.get(fieldKey)),f=fs[0],same=fs.every(x=>x.v===f.v)
    const id=fieldKey.endsWith('ElementID')||fieldKey==='element'
    const schedule=fieldKey.endsWith('.GroupId')
-   const input=document.createElement(f.t===3||id||schedule?'select':'input')
+   const appearance=tab==='复制人'&&/^(外观|服饰)\./.test(fieldKey)
+   const input=document.createElement(f.t===3||id||schedule||appearance?'select':'input')
    if(input.tagName==='SELECT'){
-    const options=id?Object.entries(elements):schedule?[['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygiene','洗浴']]:[[0,'否'],[1,'是']]
+    const options=appearance&&tab==='复制人'?[...new Set(rows.flatMap(r=>fields(r).filter(f=>f.path===fieldKey).map(f=>f.v)))].map(v=>[v,v]):id?Object.entries(elements):schedule?[['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygiene','洗浴']]:[[0,'否'],[1,'是']]
     input.add(new Option('请选择',''))
     for(const [v,k] of options)input.add(new Option(k,v))
    }else{input.type=f.t===12?'text':'number';input.step='any'}
@@ -219,7 +245,7 @@ function inspect(){
      commit(label(fieldKey)+' → '+value+' × '+n,()=>{
       if(/^状态\.(Stress|HitPoints|Breath|Bladder|Stamina)$/.test(fieldKey)&&tab==='复制人')check(+value>=0&&+value<=100,'范围为 0–100')
       if(/\.priority_value$/.test(fieldKey))check(+value>=1&&+value<=9,'优先级为 1–9')
-      if(/\.priority$/.test(fieldKey))check(+value>=0&&+value<=5,'优先级为 0–5')
+      if(/^工作优先级/.test(fieldKey))check(+value>=0&&+value<=5,'优先级为 0–5')
       if(/(Percent|Roll)$/.test(fieldKey))check(+value>=0&&+value<=1,'比例为 0–1')
       if(/(Temperature|Units|Calories|diseaseCount)$/.test(fieldKey))check(+value>=0,'不能为负数')
       const edits=fs.map(f=>[f,value])
@@ -233,11 +259,58 @@ function inspect(){
  }else aside.insertAdjacentHTML('beforeend','<p>没有可一起编辑的共同字段。</p>')
  aside.insertAdjacentHTML('beforeend','<hr>')
  if(tab==='复制人'){
+  function editCollection(kind,title,values){
+   const details=document.createElement('details'),summary=document.createElement('summary'),sel=document.createElement('select')
+   summary.textContent=title;details.append(summary);sel.multiple=true;sel.size=6
+   for(const v of values)sel.add(new Option(v,v))
+   details.append(sel)
+   for(const add of [true,false]){
+    const b=document.createElement('button');b.textContent=add?'添加选中项':'移除选中项'
+    b.onclick=()=>{
+     const keys=[...sel.selectedOptions].map(opt=>opt.value)
+     if(keys.length&&confirm(title+' × '+n+'。不自动检查冲突、技能前置或士气，继续？'))commit(title+' '+keys.join(' / ')+' × '+n,()=>changeSet(s,chosen.map(r=>r.o),kind,keys,add))
+    }
+    details.append(b)
+   }
+   aside.append(details)
+  }
+  const roster=s.objects.filter(o=>o.part('MinionIdentity'))
+  editCollection('skills','批量技能',[...new Set([...skills,...roster.flatMap(o=>s.fields(o.part('MinionResume')).filter(f=>f.path.includes('MasteryBySkillID')&&f.path.endsWith('.key')).map(f=>f.v))])])
+  editCollection('traits','批量特质',[...new Set(roster.flatMap(o=>s.fields(o.part('Klei.AI.Traits')).map(f=>f.v)))])
   const preset={HitPoints:100,Stress:0,Breath:100,Bladder:0,Stamina:100,Calories:4000000}
   action('恢复六项生理状态',()=>commit('恢复生理状态 × '+n,()=>patch(s,maps.flatMap(m=>Object.entries(preset).filter(([k])=>m.has('状态.'+k)).map(([k,v])=>[m.get('状态.'+k),v])))))
   action('全部属性设为 20 级',()=>commit('属性 20 × '+n,()=>patch(s,maps.flatMap(m=>[...m.values()].filter(f=>/^属性.*\.level$/.test(f.path)).map(f=>[f,20])))))
  }
+ if(tab==='建筑'){
+  const sel=document.createElement('select')
+  sel.add(new Option('选择目标建材',''))
+  const mat=new Map()
+  for(const o of s.objects.filter(o=>o.part('BuildingComplete'))){
+   const fs=s.fields(o.part('Deconstructable')),hash=fs.find(f=>f.path.endsWith('[0].hash')),tag=fs.find(f=>f.path.endsWith('[0].name'))
+   if(hash&&tag)mat.set(hash.v,tag.v)
+  }
+  for(const [id,name] of mat)sel.add(new Option(name,id))
+  aside.append(sel)
+  action('更换建筑材料',()=>{
+   if(sel.value&&confirm('同步修改主体元素、拆除材料及普通实心砖地形。请确认材料适用于目标建筑。'))commit('更换建材 × '+n,()=>material(s,chosen.map(r=>r.o),+sel.value,mat.get(+sel.value)))
+  })
+ }
+ if(tab==='喷泉'){
+  const sel=document.createElement('select')
+  for(const r of rows)sel.add(new Option(r.name+' · '+Math.floor(r.x)+','+Math.floor(r.y),r.index))
+  aside.append(sel)
+  action('套用此喷泉类型与参数',()=>{
+   if(confirm('复制来源喷泉配置，已分析状态和其他组件保留。继续？'))commit('替换喷泉 × '+n,()=>swapGeysers(s,chosen.map(r=>r.o),s.objects[+sel.value]),true)
+  })
+ }
  if(tab==='研究')action('完成选中科技',()=>commit('完成研究 × '+n,()=>patch(s,maps.map(m=>[m.get('complete'),1]))))
+ if(chosen.every(r=>r.o&&Number.isFinite(r.x))){
+  action('地图定位',()=>{
+   const cells=new Set()
+   for(const r of chosen)if(r.x>=0&&r.y>=0&&r.x<s.w&&r.y<s.h)cells.add(s.at(r.o))
+   mapState={cells};go('地图')
+  })
+ }
  if(chosen.every(r=>r.o&&!['SaveGame','Asteroid','Headquarters'].includes(r.o.name))){
   action('平移选中对象',()=>{
    const x=prompt('水平偏移格数','0'),y=prompt('垂直偏移格数','0')

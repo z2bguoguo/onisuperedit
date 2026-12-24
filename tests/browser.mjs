@@ -22,7 +22,16 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port)
  await page.setInputFiles('#file',{name:'demo.sav',mimeType:'application/octet-stream',buffer:Buffer.from(await fixture())})
  await page.waitForSelector('#map')
- await page.locator('nav button').filter({hasText:'复制人'}).click()
+ await page.locator('#map').click()
+ await page.fill('#mass','12')
+ await page.click('#apply')
+ await page.waitForSelector('#undo:enabled')
+ await page.click('#undo')
+ await page.waitForSelector('#redo:enabled')
+ for(const key of ['世界设置','延时回放','日报','复制人']){
+  await page.locator('nav button').filter({hasText:key}).click()
+  await page.locator('main h2').waitFor()
+ }
  await page.locator('.item input').nth(0).check()
  await page.locator('.item input').nth(1).check()
  await page.selectOption('#key','状态.Stress')

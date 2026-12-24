@@ -32,3 +32,4 @@ aside button{margin:4px 2px} hr{border:0;border-top:1px solid var(--line);margin
 #toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#214450;color:white;border:1px solid var(--mint);border-radius:12px;padding:12px 20px;z-index:10}
 body.busy{pointer-events:none;opacity:.8}canvas{max-width:100%}#map{max-width:none}
 @media(max-width:900px){#desk,.grid{display:block}nav{display:flex;overflow:auto;padding:5px}nav button{white-space:nowrap;width:auto;gap:6px}.panel{margin:8px 0}.list{max-height:38vh}header small,.illustration{display:none}#welcome{justify-content:center}#viewport{height:45vh}header{gap:6px}button{padding:8px}}
+details{margin:12px 0;padding:10px;background:#1b293d;border-radius:9px}summary{cursor:pointer;color:var(--mint)}

@@ -166,7 +166,7 @@ export function patch(s,edits){
  for(const [f,val] of edits){
   const {t,p,end,parents=[]}=f
   let bytes
-  if(t===12){
+  if(t==='raw'){bytes=val;check(bytes instanceof Uint8Array)}else if(t===12){
    check(typeof val==='string'&&val.length<=512&&!val.includes('\0'),'文本无效或过长')
    bytes=str(val)
    const delta=bytes.length-(end-p)
@@ -178,6 +178,7 @@ export function patch(s,edits){
    const back=view(bytes)['get'+formats[t]](0,true)
    check(Number.isFinite(back)&&(t===10||n===back),'数值超出范围')
   }
+  if(t==='raw')for(const at of parents)lengths.set(at,(lengths.get(at)||0)+bytes.length-end+p)
   ops.push({p,bytes,end:end??p+bytes.length})
  }
  for(const [p,d] of lengths)ops.push({p,end:p+4,bytes:int(s.d.getInt32(p,true)+d)})
@@ -270,4 +271,93 @@ export function finish(s,selected=s.objects.filter(task)){
 export function remove(s,items){
  check(items.every(o=>!o.part('MinionIdentity')&&!['SaveGame','Asteroid','Headquarters'].includes(o.name)),'含关键对象，禁止删除')
  return rebuild(s,new Map(items.map(o=>[o.index,[]])))
+}
+
+// Collection edits replace an entire encoded collection and update its ancestors once.
+function collection(c,start,end,bytes){
+ return [{t:'raw',p:start,end,parents:[...c.parents,c.p-4]},bytes]
+}
+export function changeSet(s,objects,kind,keys,add){
+ check(keys.length&&keys.every(k=>k&&k.length<100))
+ const edits=[]
+ for(const o of objects){
+  const traits=kind==='traits',c=o.part(traits?'Klei.AI.Traits':'MinionResume')
+  check(c,'对象不包含所选组件')
+  const r=new Reader(s.b,c.p,c.end)
+  if(!traits){const size=r.count(c.end-c.p);r.take(4+size)}
+  const start=r.p,size=r.count(c.end-c.p),count=r.count(2048),end=r.p+size
+  const flags=traits?null:s.b.subarray(r.take(count),r.p),items=new Map()
+  for(let i=0;i<count;i++)items.set(r.s(),traits?1:flags[i])
+  check(r.p===end&&count===items.size)
+  for(const k of keys)if(add)items.set(k,1);else items.delete(k)
+  const data=join([traits?new Uint8Array():Uint8Array.from(items.values()),...[...items.keys()].map(str)])
+  edits.push(collection(c,start,end,join([int(data.length),int(items.size),data])))
+ }
+ return patch(s,edits)
+}
+export function material(s,objects,id,name){
+ const edits=[],tileCells=[]
+ for(const o of objects){
+  const c=o.part('Deconstructable'),m=o.part('PrimaryElement')
+  check(c&&m&&s.d.getInt32(c.p+5,true)===1,'仅支持单一材料建筑')
+  const fields=s.fields(c)
+  const tag=fields.find(f=>f.path.endsWith('[0].name')),hash=fields.find(f=>f.path.endsWith('[0].hash'))
+  check(tag&&hash&&hash.v===s.d.getInt32(m.p,true),'材料与主体元素不一致')
+  edits.push([tag,name],[hash,id],[{p:m.p,t:13},id])
+  if(['Tile','InsulationTile','GlassTile','MetalTile','PlasticTile','CarpetTile'].includes(o.name))tileCells.push(s.at(o))
+ }
+ const next=patch(s,edits)
+ return tileCells.length?paint(next,tileCells,{id}):next
+}
+export function swapGeysers(s,objects,source){
+ const sample=source.part('Geyser'),changes=new Map()
+ check(sample&&source.name.startsWith('GeyserGeneric_'))
+ for(const o of objects){
+  const c=o.part('Geyser');check(c&&o.name.startsWith('GeyserGeneric_')&&sample.end-sample.p===c.end-c.p)
+  const b=s.b.slice(o.start,o.end)
+  b.set(s.b.subarray(sample.p,sample.end),c.p-o.start)
+  changes.set(o.index,[source.name,b])
+ }
+ return rebuild(s,changes)
+}
+export function worldFields(s){
+ const r=new Reader(s.b,s.end)
+ if(r.p+4>r.end||r.s()!=='Game+GameSaveData')return []
+ return s.fields({key:'Game+GameSaveData',p:r.p,end:r.end}).map(f=>({...f,parents:f.parents.slice(1)}))
+}
+export function biomes(s){
+ const fields=worldFields(s),idx=new Map(fields.map(f=>[f.path,f]))
+ return fields.filter(f=>f.path.endsWith('.zoneType')).map(zone=>{
+  const p=zone.parents.at(-1),n=s.d.getInt32(p+12,true)
+  check(n>=3&&n<512&&s.d.getInt32(p+8,true)===n*8&&s.d.getInt32(p+4,true)===n*8+8,'群系多边形格式不匹配')
+  const points=Array.from({length:n},(_,i)=>[s.d.getFloat32(p+16+i*8,true),s.d.getFloat32(p+20+i*8,true)])
+  const index=idx.get(zone.path.replace(/zoneType$/,'biomeIdx'))
+  check(index)
+  return {zone,index,points}
+ })
+}
+export function pasteTerrain(s,cells,dx,dy){
+ const b=s.b.slice()
+ for(const i of cells){
+  const j=s.at({x:i%s.w+dx,y:Math.floor(i/s.w)+dy})
+  const a=s.cell(i),target=s.cell(j)
+  b.set(s.b.subarray(a.p,a.p+16),target.p)
+  b.set(s.b.subarray(a.g,a.g+8),target.g)
+ }
+ return new Save(s,b)
+}
+export function settings(s){
+ const data=worldFields(s),byPath=new Map(data.map(f=>[f.path,f.v]))
+ return data.filter(f=>f.path.includes('.CurrentQualityLevelsBySetting[')&&f.path.endsWith('.value')).map(f=>({
+  name:byPath.get(f.path.replace(/value$/,'key')),f
+ })).filter(row=>row.name)
+}
+export function setOptions(s,items,value){
+ check(['Enabled','Disabled'].includes(value)&&items.every(x=>['Enabled','Disabled'].includes(x.f.v)))
+ const next=patch(s,items.map(x=>[x.f,value]))
+ if(!items.some(x=>x.name==='SandboxMode'))return next
+ const info={...s.info,sandboxEnabled:value==='Enabled'}
+ const json=enc.encode(JSON.stringify(info))
+ const head=join([s.head.subarray(0,4),int(json.length),s.head.subarray(8,16),json,s.head.subarray(16+view(s.head).getInt32(4,true))])
+ return new Save({...s,head,info},next.b)
 }
