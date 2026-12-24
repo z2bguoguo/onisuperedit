@@ -7,7 +7,7 @@ function crc(b){
  }
  return ~c>>>0
 }
-export function unpack(b){
+export function unpack(b,pattern=/\.sav$/i){
  const d=new DataView(b.buffer,b.byteOffset,b.length),u=p=>d.getUint16(p,true),i=p=>d.getUint32(p,true)
  let p=b.length-22
  while(p>=0&&p>=b.length-65557&&i(p)!==0x06054b50)p--
@@ -18,7 +18,7 @@ export function unpack(b){
   check(i(p)===0x02014b50)
   const name=new TextDecoder().decode(b.subarray(p+46,p+46+u(p+28)))
   const method=u(p+10),size=i(p+20),sum=i(p+16),at=i(p+42),flags=u(p+8)
-  if(/\.sav$/i.test(name))entries.push({name,async read(){
+  if(pattern.test(name))entries.push({name,async read(){
    check(!(flags&1)&&[0,8].includes(method)&&i(at)===0x04034b50,'ZIP 压缩方式不支持')
    const start=at+30+u(at+26)+u(at+28),raw=b.subarray(start,start+size)
    const file=method?await transform(raw,false,'deflate-raw'):raw
@@ -27,7 +27,7 @@ export function unpack(b){
   }})
   p+=46+u(p+28)+u(p+30)+u(p+32)
  }
- check(entries.length,'压缩包内没有存档')
+ check(entries.length,'压缩包内没有匹配文件')
  return entries
 }
 export function archive(b,name){

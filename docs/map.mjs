@@ -1,3 +1,6 @@
+import {detailLayer,title} from './visual.mjs'
+import {finish,task} from './core.mjs'
+import {mapTools} from './tools.mjs'
 import {biomes,patch,pasteTerrain} from './core.mjs'
 const palette={Vacuum:'#101827',Oxygen:'#4e96b2',Water:'#2584da',DirtyWater:'#788745',ContaminatedOxygen:'#849957',CarbonDioxide:'#454964',Hydrogen:'#c16199',ChlorineGas:'#a8c65c',Dirt:'#885947',SandStone:'#c79770',Sand:'#debc7c',IgneousRock:'#84586b',Granite:'#705675',Obsidian:'#523969',Unobtanium:'#27263d',Ice:'#a1e1ef',SlimeMold:'#739547',Algae:'#536e43',Cuprite:'#d67852',GoldAmalgam:'#e2bd57',CrudeOil:'#453044',Magma:'#ff673e',Katairite:'#43435c',SedimentaryRock:'#9c7d60'}
 const cn={Vacuum:'真空',Oxygen:'氧气',Water:'水',DirtyWater:'污染水',ContaminatedOxygen:'污染氧',Hydrogen:'氢气',CarbonDioxide:'二氧化碳',ChlorineGas:'氯气',SandStone:'砂岩',Sand:'沙子',Ice:'冰',Dirt:'泥土',Granite:'花岗岩',IgneousRock:'火成岩',Unobtanium:'中子物质',Algae:'藻类',Cuprite:'铜矿',CrudeOil:'原油',Magma:'岩浆'}
@@ -36,6 +39,15 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   const i=s.at(o);if(!at.has(i))at.set(i,[]);at.get(i).push(o)
  }
  const name=id=>cn[elements[id]]||elements[id]||'#'+id
+ const redraw=detailLayer({s,state,box,at,cells,mode:layer,markers:$('#markers')})
+ const complete=document.createElement('button')
+ complete.textContent='完成选区工程'
+ $('#objects').after(complete)
+ complete.onclick=()=>{
+  const jobs=[...cells].flatMap(i=>at.get(i)||[]).filter(task)
+  if(!jobs.length)return toast('选区内没有待完成的挖掘或建造')
+  if(confirm('完成选中的 '+jobs.length+' 项工程。挖掘无掉落，建造消耗已送达材料，缺料自动补齐。请用副本试载。'))commit('选区完工 × '+jobs.length,()=>finish(s,jobs),true)
+ }
  let zones=[]
  try{zones=biomes(s)}catch{toast('未识别群系，其他地图功能仍可用')}
  const poly=z=>{
@@ -92,11 +104,12 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   draw()
  }
  function draw(){
+  redraw()
   ctx.putImageData(state.image,0,0);ctx.fillStyle='#95ffe5a0'
   for(const i of cells)ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
   $('#count').textContent='已选 '+cells.size.toLocaleString()+' 格'
  }
- function transform(){canvas.style.transform='translate('+state.x+'px,'+state.y+'px) scale('+state.z+')'}
+ function transform(){redraw();canvas.style.transform='translate('+state.x+'px,'+state.y+'px) scale('+state.z+')'}
  function fit(){state.z=Math.min(box.clientWidth/w,box.clientHeight/h);state.x=(box.clientWidth-w*state.z)/2;state.y=(box.clientHeight-h*state.z)/2;transform()}
  function zoom(f,x=box.clientWidth/2,y=box.clientHeight/2){
   const z=Math.min(55,Math.max(.2,state.z*f))
@@ -150,7 +163,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   if(drag?.pan){state.x=e.clientX-drag.x;state.y=e.clientY-drag.y;transform();return}
   if(!valid(x,y))return
   const i=y*w+x,c=s.cell(i)
-  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+(at.get(i)||[]).map(o=>o.name).join(' / ')
+  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+(at.get(i)||[]).map(o=>title(o.name)).join(' / ')
   if(layer.value==='生物群系'){
    const z=zones.find(t=>ctx.isPointInPath(poly(t),x+.5,h-y-.5))
    if(z)$('#hover').textContent+='　区域 '+z.zone.v+' / 群系 '+z.index.v
@@ -186,6 +199,20 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  $('#oxygen').onclick=()=>apply({id:-1528777920,mass:1.8,temp:298.15,germs:0})
  $('#dig').onclick=()=>apply({id:vacuum})
  $('#reveal').onclick=()=>apply({GridVisible:255},new Set(Array.from({length:w*h},(_,i)=>i)))
+ mapTools({s,main,cells,commit,toast,focus:({x,y,w:width,h:height})=>{
+  state.z=Math.min(box.clientWidth/width,box.clientHeight/height)
+  state.x=box.clientWidth/2-(x+width/2)*state.z
+  state.y=box.clientHeight/2-(h-y-height/2)*state.z
+  transform()
+ }})
+ if(state.focus&&cells.size){
+  let l=w,r=0,t=h,b=0
+  for(const i of cells){const x=i%w,y=h-1-Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+  state.z=Math.min(38,box.clientWidth/(r-l+8),box.clientHeight/(b-t+8))
+  state.x=(box.clientWidth-state.z*(r+l+1))/2
+  state.y=(box.clientHeight-state.z*(b+t+1))/2
+  state.focus=false
+ }
  state.z?transform():fit();base()
  for(const id of [...ids].sort((a,b)=>name(a).localeCompare(name(b),'zh')))$('#element').add(new Option(name(id)+' · '+(elements[id]||id),id))
 }

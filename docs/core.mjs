@@ -102,6 +102,9 @@ export class Save{
   let fuel=180000
   const walk=({t,name,sub,struct},path,inline=false)=>{
    check(--fuel>0&&parents.length<40)
+   if(t===14&&/WorldContainer\.world(Size|Offset)$/.test(path)){
+    scalar(path+'.x',6);scalar(path+'.y',6);return
+   }
    if(t===12||sizes[t])return scalar(path,t)
    if(t===0&&inline){
     const fields=this.templates.get(name);check(fields)
@@ -219,11 +222,15 @@ export function paint(s,cells,options){
  }
  return new Save(s,b)
 }
-function rebuild(s,change){
+function rebuild(s,change,extra=[]){
  const groups=new Map(s.groups.map(g=>[g.name,[]]))
  for(const o of s.objects){
   const [name,data]=change.get(o.index)||[o.name,s.b.subarray(o.start,o.end)]
   if(!name)continue
+  if(!groups.has(name))groups.set(name,[])
+  groups.get(name).push(data)
+ }
+ for(const [name,data] of extra){
   if(!groups.has(name))groups.set(name,[])
   groups.get(name).push(data)
  }
@@ -354,7 +361,10 @@ export function settings(s){
 }
 export function setOptions(s,items,value){
  check(['Enabled','Disabled'].includes(value)&&items.every(x=>['Enabled','Disabled'].includes(x.f.v)))
- const next=patch(s,items.map(x=>[x.f,value]))
+ const edits=items.map(x=>[x.f,value])
+ const flag=s.fields(s.objects.find(o=>o.name==='SaveGame')?.part('SaveGame')).find(f=>f.path==='SaveGame.sandboxEnabled')
+ if(flag&&items.some(x=>x.name==='SandboxMode'))edits.push([flag,Number(value==='Enabled')])
+ const next=patch(s,edits)
  if(!items.some(x=>x.name==='SandboxMode'))return next
  const info={...s.info,sandboxEnabled:value==='Enabled'}
  const json=enc.encode(JSON.stringify(info))
@@ -379,4 +389,131 @@ export function inventory(s){
   }
  }
  return rows
+}
+
+export function worlds(s){
+ const result=[]
+ for(const o of s.objects.filter(o=>o.part('WorldContainer'))){
+  const fields=new Map(s.fields(o.part('WorldContainer')).map(f=>[f.path.slice(15),f.v]))
+  const [x,y,w,h]=['worldOffset.x','worldOffset.y','worldSize.x','worldSize.y'].map(k=>fields.get(k))
+  if(!(w>0&&h>0&&x>=0&&y>=0&&x+w<=s.w&&y+h<=s.h))continue
+  const title=s.fields(o.part('AsteroidGridEntity')).find(f=>f.path.endsWith('.m_name'))?.v||fields.get('worldName')||o.name
+  result.push({x,y,w,h,title})
+ }
+ return result.length?result:[{x:0,y:0,w:s.w,h:s.h,title:'全图'}]
+}
+export function spawnType(o){
+ if(!o.part('KPrefabID')||o.part('MinionIdentity')||o.part('WorldContainer')||o.name==='Headquarters'||task(o))return ''
+ if(o.part('HarvestablePOIClusterGridEntity')||o.part('ArtifactPOIClusterGridEntity'))return '星图'
+ if(!o.part('PrimaryElement'))return ''
+ if(o.part('BuildingComplete'))return '建筑'
+ if(o.part('CreatureBrain'))return '动物'
+ if(o.part('Uprootable')||o.part('Growing'))return '植物'
+ if(o.part('Geyser'))return '喷泉'
+ if(o.part('Pickupable'))return '物资'
+ return ''
+}
+export function stars(s){
+ const list=[]
+ for(const o of s.objects){
+  const c=o.parts.find(c=>c.key.includes('GridEntity'))
+  if(!c)continue
+  const fs=s.fields(c),r=fs.find(f=>f.path.endsWith('m_location.r')),q=fs.find(f=>f.path.endsWith('m_location.q'))
+  if(r&&q)list.push({o,r,q})
+ }
+ return list
+}
+function nextId(s){
+ // Include nested inventories. Never reuse a live instance or a network identity.
+ const marker=enc.encode('KPrefabID')
+ let max=0
+ for(let p=0;(p=s.b.indexOf(marker[0],p))>=0;p++){
+  if(p<4||p+17>s.b.length||s.d.getInt32(p-4,true)!==marker.length||!marker.every((v,i)=>v===s.b[p+i]))continue
+  max=Math.max(max,s.d.getInt32(p+13,true))
+ }
+ check(max>0&&max<2147400000,'不可分配对象编号')
+ return max+1
+}
+export function spawn(s,requests){
+ check(requests.length&&requests.length<=5000,'每批允许生成 1–5000 个对象')
+ let id=nextId(s)
+ const occupied=new Set(stars(s).map(({q,r})=>q.v+','+r.v))
+ const rings=s.fields(s.objects.find(o=>o.name==='SaveGame')?.part('ClusterManager')).find(f=>f.path.endsWith('m_numRings'))?.v
+ const seen=new Set(),extra=[],tiles=[]
+ for(const {source,i,q,r,units} of requests){
+  const type=spawnType(source)
+  check(type&&s.objects[source.index]===source,'预制体不在当前存档')
+  const transform=s.b.slice(source.start,source.start+41),parts=[]
+  const add=(key,b)=>parts.push(join([str(key),int(b.length),b]))
+  add('KPrefabID',join([int(id++),int(0),int(0)]))
+  if(type==='星图'){
+   check(Number.isInteger(q)&&Number.isInteger(r)&&Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))<rings,'星图坐标越界')
+   check(!occupied.has(q+','+r),'星图坐标已占用')
+   occupied.add(q+','+r)
+   const c=source.parts.find(c=>c.key.endsWith('POIClusterGridEntity'))
+   check(c.end-c.p===12&&s.d.getInt32(c.p,true)===8,'星图组件布局未知')
+   add(c.key,join([int(8),int(r),int(q)]))
+  }else{
+   s.cell(i)
+   const x=i%s.w,y=Math.floor(i/s.w)
+   check(!seen.has(i+':'+source.name),'同一格重复生成')
+   seen.add(i+':'+source.name)
+   const t=view(transform)
+   t.setFloat32(0,x+source.x-Math.floor(source.x),true)
+   t.setFloat32(4,y+source.y-Math.floor(source.y),true)
+   const m=source.part('PrimaryElement'),data=s.b.slice(m.p,m.end)
+   check(data.length===24)
+   if(units!=null){
+    check(type==='物资'&&units>0&&units<=1000000,'物资数量无效')
+    view(data).setFloat32(20,units,true)
+   }
+   add('PrimaryElement',data)
+   for(const c of source.parts){
+    if(['BuildingComplete','Rotatable','BuildingFacade','Geyser'].includes(c.key))add(c.key,s.b.subarray(c.p,c.end))
+    if(c.key==='Deconstructable'){
+     const b=s.b.slice(c.p,c.end);b[0]=0;add(c.key,b)
+    }
+   }
+   if(['Tile','InsulationTile'].includes(source.name))tiles.push({i,data,name:source.name})
+  }
+  extra.push([source.name,join([transform,int(parts.length),...parts])])
+ }
+ const result=rebuild(s,new Map(),extra)
+ for(const {i,data,name} of tiles){
+  const {p}=result.cell(i)
+  result.b.set(data.subarray(0,8),p)
+  result.d.setFloat32(p+8,name==='InsulationTile'?400:200,true)
+ }
+ return result
+}
+export function migrate(from,to,src,dst,include=false){
+ check(from.info.saveMinorVersion===to.info.saveMinorVersion,'请提供相同游戏版本的目标存档')
+ const w=Math.min(src.w,dst.w),h=Math.min(src.h,dst.h)
+ check(w>0&&h>0,'区域无效')
+ const b=to.b.slice(),known=new Set([vacuum]),skipped=new Set()
+ for(let i=0;i<to.w*to.h;i++)known.add(to.cell(i).id)
+ const reserved=new Set(to.objects.filter(o=>o.part('BuildingComplete')||o.part('Geyser')).map(o=>to.at(o)))
+ const copied=new Set()
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const a=from.cell((src.y+y)*from.w+src.x+x),i=(dst.y+y)*to.w+dst.x+x
+  if(reserved.has(i))continue
+  if(!known.has(a.id)){skipped.add(a.id);continue}
+  const z=to.cell(i)
+  b.set(from.b.subarray(a.p,a.p+16),z.p)
+  b.set(from.b.subarray(a.g,a.g+8),z.g)
+  copied.add(i)
+ }
+ const result=new Save(to,b),requests=[]
+ if(include){
+  const models=new Map(result.objects.filter(o=>['物资','植物','动物','建筑'].includes(spawnType(o))).map(o=>[o.name,o]))
+  for(const o of from.objects){
+   if(!models.has(o.name))continue
+   const x=Math.floor(o.x)-src.x,y=Math.floor(o.y)-src.y
+   if(x<0||x>=w||y<0||y>=h)continue
+   const i=(dst.y+y)*to.w+dst.x+x
+   if(!copied.has(i))continue
+   requests.push({source:models.get(o.name),i})
+  }
+ }
+ return {save:requests.length?spawn(result,requests):result,cells:copied.size,objects:requests.length,skipped:skipped.size}
 }

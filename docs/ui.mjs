@@ -1,3 +1,5 @@
+import {title as displayName,icon,grouped} from './visual.mjs'
+import {starGrid,transfer,shareText,decodeShare} from './tools.mjs'
 import {timelapse} from './local.mjs'
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 let dispose
@@ -12,19 +14,7 @@ const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const fmt=v=>typeof v==='number'?+v.toFixed(4):v
 const names={HitPoints:'生命值',Stress:'压力',Stamina:'体力',Calories:'卡路里（千卡 × 1000）',Bladder:'膀胱',Breath:'呼吸',ImmuneLevel:'免疫',Temperature:'体温 K',Toxicity:'毒性',RadiationBalance:'辐射',Decor:'装饰',Maturity:'成熟度',Age:'年龄',Wildness:'野性',Fertility:'繁殖',Digging:'挖掘',Construction:'建造',Athletics:'运动',Learning:'学习',Strength:'力量',Cooking:'烹饪',Ranching:'畜牧',Botanist:'农业',Machinery:'机械',Medicine:'医疗',Creativity:'创作',Kindness:'关怀',Immunity:'免疫',level:'等级',experience:'经验',totalExperienceGained:'技能总经验',ElementID:'元素',_Temperature:'温度 K',Units:'数量',diseaseCount:'病菌数',priority_value:'优先级',complete:'已研究',GroupId:'日程类型',scaledRate:'喷发速率',scaledIterationLength:'喷发周期',scaledIterationPercent:'喷发占比',scaledYearLength:'活跃周期',scaledYearPercent:'活跃占比'}
 const label=k=>k.split('.').map(x=>names[x]||x).join(' · ')
-const art=$('#art').getContext('2d')
-for(let y=-90;y<90;y++)for(let x=-90;x<90;x++){
- const a=Math.atan2(y,x),r=Math.hypot(x,y),n=Math.sin(x*.14+y*.15)+Math.cos(x*.22-y*.06)+Math.sin(y*.38)
- const edge=65+4*Math.cos(a*7)+3*Math.sin(a*12)+n
- let color=r<edge?['#18273a','#243e51','#366070','#568d91','#b1dfbb'][Math.min(4,Math.max(0,Math.floor(n+2)))]:Math.random()<.005?'#7098ae':''
- if(r<edge&&y>32+4*Math.cos(x*.2))color=y>36?'#276594':'#70c8dc'
- if(r<edge&&Math.abs(y)<28&&Math.abs(x)<42){
-  color=y%14===0?'#b3af97':Math.abs(x)<3?'#e6aa61':'#0e1b2c'
-  if(y%14&&Math.abs(x)%12<5&&(y+28)%14>7)color='#d88a54'
- }
- if(Math.abs(r-82)<.45)color='#415570'
- if(color){art.fillStyle=color;art.fillRect(x+90,y+90,1,1)}
-}
+$('#preview').innerHTML=['ManualGenerator','ResearchCenter','LiquidPump','Electrolyzer','StorageLocker'].map(icon).join('')
 let s,tab='地图',history=[],cursor=0,selected=new Set(),query='',timer,busy=false,rows=[],fieldKey='',mapState={}
 function toast(msg,delay=4500){
  clearTimeout(timer);$('#toast').textContent=msg;$('#toast').hidden=false
@@ -47,6 +37,7 @@ function load(file){
  run(async()=>{
   check(file.size<=128*1024*1024,'文件超过 128 MiB')
   let bytes=new Uint8Array(await file.arrayBuffer())
+  if(/\.txt$/i.test(file.name))bytes=decodeShare(new TextDecoder().decode(bytes).split('#sav=')[1]||'')
   if(/\.zip$/i.test(file.name)){
    const files=unpack(bytes)
    const entry=files.length===1?files[0]:files[Number(prompt(files.map((x,i)=>(i+1)+' '+x.name).join('\n'),'1'))-1]
@@ -58,6 +49,22 @@ function load(file){
   $('#welcome').hidden=true;$('#desk').hidden=$('#actions').hidden=false
   go('地图')
  })
+}
+$('#share').onclick=()=>run(async()=>{
+ if(!confirm('链接包含完整存档及模组信息，任何获得链接的人都能查看。不会上传。继续生成？'))return
+ const bytes=await s.bytes()
+ check(bytes.length<32*1024*1024,'大档请使用 ZIP 分享')
+ const url=location.href.split('#')[0]+'#sav='+shareText(bytes)
+ if(url.length<1500000){
+  try{await navigator.clipboard.writeText(url);alert('链接已复制，请避免公开发布。');return}catch{}
+ }
+ saveFile(new TextEncoder().encode(url),'ONI-share.txt')
+ alert('已导出包含链接的文本文件。超过浏览器地址长度时，请接收方直接把该文本文件拖入编辑器。')
+})
+if(location.hash.startsWith('#sav=')){
+ const code=location.hash.slice(5)
+ window.history.replaceState(null,'',location.pathname+location.search)
+ if(confirm('是否读取链接内的存档副本？仅打开可信来源。'))try{load(new File([decodeShare(code)],'shared.sav'))}catch{toast('分享链接不完整')}
 }
 $('#pick').onclick=$('#open').onclick=()=>$('#file').click()
 $('#file').onchange=e=>{load(e.target.files[0]);e.target.value=''}
@@ -75,12 +82,13 @@ function commit(title,fn,reset=false){
   const next=fn(),bytes=await next.bytes()
   history.splice(cursor+1);history.push({title,bytes});cursor++
   while(history.length>2&&history.reduce((n,h)=>n+h.bytes.length,0)>128*1024*1024){history.splice(1,1);cursor--}
+  if(tab==='迁移'){mapState={};tab='地图'}
   s=next;if(reset)selected.clear();render()
  })
 }
 function restore(n){
  if(n<0||n>=history.length||busy)return
- run(async()=>{s=await openSave(history[n].bytes);cursor=n;selected.clear();render()})
+ run(async()=>{s=await openSave(history[n].bytes);cursor=n;selected.clear();mapState={};render()})
 }
 $('#undo').onclick=()=>restore(cursor-1);$('#redo').onclick=()=>restore(cursor+1)
 document.onkeydown=e=>{
@@ -94,7 +102,7 @@ const categories={
  动物:o=>o.part('CreatureBrain'),植物:o=>o.part('Uprootable')||o.part('Growing'),
  喷泉:o=>o.part('Geyser'),星图:o=>o.parts.some(c=>c.key.includes('GridEntity'))||o.name.includes('SpacePOI'),
  库存明细:null,仓储:o=>o.part('Storage'),物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
- 研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,延时回放:null,世界设置:null,全部对象:()=>true,变更:null
+ 研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,延时回放:null,迁移:null,世界设置:null,全部对象:()=>true,变更:null
 }
 function go(t){tab=t;selected.clear();query='';fieldKey='';render()}
 const globalFields=key=>s.fields(s.objects.find(o=>o.name==='SaveGame')?.part(key))
@@ -123,6 +131,7 @@ function render(){
    b.textContent=(i===cursor?'● ':'')+i+'　'+title;b.onclick=()=>restore(i);main.append(b)
   });return
  }
+ if(tab==='迁移')return transfer({s,main,run,commit})
  if(tab==='日报')return reports()
  if(tab==='延时回放'){dispose=timelapse(main);return}
  if(tab==='世界设置'){
@@ -155,17 +164,28 @@ function render(){
  }else rows=s.objects.filter(filter).map(o=>{
   const name=s.fields(o.part('MinionIdentity')).find(f=>f.path==='MinionIdentity.name')?.v||o.name
   const detail=tab==='复制人'?s.fields(o.part('MinionModifiers')).filter(f=>/HitPoints|Stress/.test(f.path)).map(f=>label(f.path.slice(3))+' '+Math.round(f.v)).join('　'):o.name==='DigPlacer'?'挖掘':task(o)?'建造':''
-  return {index:o.index,name,detail,x:o.x,y:o.y,o}
+  const elem=o.part('PrimaryElement'),mat=elem&&elem.end-elem.p>=4?elements[s.d.getInt32(elem.p,true)]:null
+  const block=o.name==='DigPlacer'?elements[s.cell(s.at(o)).id]:mat
+  const text=['工程','建筑'].includes(tab)?[displayName(o.name),block?displayName(block):''].filter(Boolean).join(' · '):detail
+  return {index:o.index,name,detail:text,x:o.x,y:o.y,o}
  })
  main.innerHTML='<h2>'+tab+'　<small>'+rows.length+' 条记录</small></h2><div class="grid"><section class="panel"><div class="row"><input id="search" placeholder="搜索名称或坐标　Ctrl K"><button id="all">全选结果</button><button id="clear">清空</button></div><div class="list"></div></section><aside class="panel"></aside></div>'
+ if(tab==='星图')starGrid({s,main,commit,toast})
  $('#search').value=query;$('#search').oninput=e=>{query=e.target.value;drawList()}
  $('#all').onclick=()=>{for(const row of filtered())selected.add(row.index);drawList()}
  $('#clear').onclick=()=>{selected.clear();drawList()}
  drawList()
 }
-function filtered(){return rows.filter(r=>(r.name+' '+(r.detail||'')+' '+Math.floor(r.x)+','+Math.floor(r.y)).toLowerCase().includes(query.toLowerCase()))}
+function filtered(){return rows.filter(r=>(r.name+' '+displayName(r.name)+' '+(r.detail||'')+' '+Math.floor(r.x)+','+Math.floor(r.y)).toLowerCase().includes(query.toLowerCase()))}
 function drawList(){
  const list=$('.list'),scroll=list.scrollTop
+ if(['建筑','工程','植物','动物','物资','仓储'].includes(tab)){
+  list.onchange=null
+  grouped(list,filtered(),selected,esc,inspect,r=>{
+   mapState={cells:new Set([s.at(r.o)]),focus:true};go('地图')
+  })
+  list.scrollTop=scroll;inspect();return
+ }
  list.innerHTML=filtered().map(r=>'<label class="item"><input type="checkbox" value="'+r.index+'" '+(selected.has(r.index)?'checked':'')+'><b>'+esc(r.name)+'</b><span>'+esc(r.detail||'')+'</span><span>'+(r.x!=null?Math.floor(r.x)+', '+Math.floor(r.y):'')+'</span></label>').join('')
  list.scrollTop=scroll
  list.onchange=e=>{const i=+e.target.value;selected.has(i)?selected.delete(i):selected.add(i);inspect()}
@@ -342,7 +362,7 @@ function inspect(){
   action('地图定位',()=>{
    const cells=new Set()
    for(const r of chosen)if(r.x>=0&&r.y>=0&&r.x<s.w&&r.y<s.h)cells.add(s.at(r.o))
-   mapState={cells};go('地图')
+   mapState={cells,focus:true};go('地图')
   })
  }
  if(chosen.every(r=>r.o&&!['SaveGame','Asteroid','Headquarters'].includes(r.o.name))){

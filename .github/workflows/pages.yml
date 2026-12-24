@@ -17,14 +17,29 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: blueprintnotincluded/blueprintnotincluded
+          ref: fb5fe81985cd669511a01a1f7343810663b0b325
+          path: upstream
+          persist-credentials: false
+          sparse-checkout: |
+            frontend/src/assets/ui_image
+            frontend/src/assets/database
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: |
+          node scripts/assets.mjs upstream/frontend/src/assets
           for file in docs/*.mjs; do node --check "$file"; done
           node tests/regression.mjs
           npm install --no-save --ignore-scripts playwright@1.56.1
           node tests/browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ONI-SuperEdit
+          path: docs
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v4
         if: github.event.repository.private == false && github.ref == 'refs/heads/main'
         with:

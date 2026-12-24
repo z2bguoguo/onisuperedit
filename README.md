@@ -1,28 +1,84 @@
-# 轨道工坊 · ONI SuperEdit
+# ONI SuperEdit
 
-《缺氧》浏览器存档编辑器，实验版。原生 JavaScript，运行时无第三方 CDN 或服务器 API。文件在本机解析和校验，刷新后不保留编辑历史。请先备份，导出新名称并用相同模组试载。
+[![CI](https://github.com/z2bguoguo/onisuperedit/actions/workflows/pages.yml/badge.svg)](https://github.com/z2bguoguo/onisuperedit/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 
-## GitHub Pages
+《缺氧》（Oxygen Not Included）的非官方存档编辑器。支持在浏览器中查看地图、修改复制人和建筑、批量处理工程，并导出新的存档文件。解析、编辑和压缩均在本机执行，无需上传存档。
 
-预计地址 https://z2bguoguo.github.io/onisuperedit/ 。仓库私有时 CI 只测试。转公开、推送 main 或手动运行工作流会触发测试。首次需在 Settings → Pages → Build and deployment 选择 GitHub Actions，再运行 Verify and publish ONI SuperEdit。仅发布 docs 目录。也可直接选择 main 分支的 /docs 作为静态源，但不要同时启用两种部署方式。
+[在线编辑器](https://z2bguoguo.github.io/onisuperedit/) · [构建记录](https://github.com/z2bguoguo/onisuperedit/actions) · [问题反馈](https://github.com/z2bguoguo/onisuperedit/issues) · [第三方声明](docs/NOTICE.md)
 
-## 操作
+> **兼容性**　当前验证范围为存档 7.39、SIMSAVE 15。实验功能可能影响游戏逻辑或模组状态。保留原档，用相同版本和模组加载导出的副本。
 
-- 地图支持框选、不同大小的画笔、连通区域、全图同元素、追加和减选。右键平移、滚轮缩放。地图与对象可通过选区联动。地形复制按格偏移，不复制对象。生物群系按与选区相交的整个多边形修改区域和群系编号，保留形状、标签和现有元素。
-- 分类列表支持搜索、全选结果和跨筛选选择。切换分类会清空选择。选共同字段后只应用该参数。日程类型同步显示名称。Ctrl+Z / Ctrl+Y 撤销重做。历史上限约 128 MiB，优先保留原档。
-- 工程可全量或部分完工。挖掘清空地形且不生成矿物。建造转换预制体并保留位置、身份及现有连接组件，移除施工库存，缺料不扣其他仓库，机器其余默认组件依赖游戏初始化。无施工模拟，无掉落和经验。未知建材结构或替换施工会中止批次。
-- 高级移动、删除、修改内部参数可能产生失效引用或地形残留。重读只校验二进制结构，无法验证游戏逻辑、模组行为或联机同步。
+## 功能
 
-## 其他操作
+| 模块 | 操作 |
+| --- | --- |
+| 地图 | 星球定位、框选、画笔、连通区域、同元素选择、地形复制、群系替换 |
+| 环境 | 编辑元素、质量、温度、病菌、可见度和损伤 |
+| 复制人 | 批量修改生理状态、属性、技能、特质、工作优先级、外观和服饰 |
+| 建筑与工程 | 按类型分组、地图定位、修改建材、完成选区或全部挖掘和建造 |
+| 资源与生态 | 编辑库存、物资、植物、动物及喷泉参数，查看待生成对象 |
+| 殖民地 | 科技、日程、世界设置、日报图表和截图回放 |
+| 星图与迁移 | 查看六角星图、增加已有类型的目的地、在两个存档之间移植地形 |
+| 文件 | SAV 和 ZIP 导入导出、撤销、重做、变更记录、分享副本 |
 
-- 复制人可批量添加、移除技能与当前存档中的特质。搜索“工作优先级”“外观”“服饰”查看已记录的选项。技能依赖和互斥特质需自行判断。
-- 建筑材料使用本存档已有的材料列表，同步修改可拆除材料与主体元素。喷泉可套用存档内另一座喷泉的类型与数值。仅处理已识别的布局。
-- 可按储存物品名称批量修改数量、温度和病菌，按多个时段批量排班，查看日报原始类型曲线、批量调整已有世界开关、按文件名顺序播放本机同一星球的多张 PNG、JPEG 或 WebP 截图。首次成功缓存静态资源后可离线访问。没有上传存档或公开分享服务。
+## 使用
 
-## 验证与限制
+1. 打开编辑器，选择或拖入存档。Windows 默认存档目录为 `%USERPROFILE%\Documents\Klei\OxygenNotIncluded` 下的 `save_files` 和 `cloud_save_files`。
+2. 选择分类和对象。勾选分组可选中组内全部结果，展开分组可单独选择或定位。切换分类时清空选择。
+3. 在右侧选择共同字段，输入新值并应用。例如，选中多名复制人后修改压力，其余属性保留。
+4. 选择 **导出副本**，将生成的文件放入殖民地目录，在游戏中加载并检查。
 
-使用 Node 24 运行 `node tests/regression.mjs`。指定本地第 7.39 版测试存档时执行 `node tests/regression.mjs "存档路径"`，只读输入。CI 内置合成容器，不含用户数据。可用 `python -m http.server 8000 --directory docs` 本地启动。
+| 操作 | 快捷键 |
+| --- | --- |
+| 地图缩放、平移 | 滚轮、右键拖动 |
+| 追加、移除选区 | Shift、Alt |
+| 搜索当前列表 | Ctrl + K |
+| 撤销、重做 | Ctrl + Z、Ctrl + Y |
 
-已测 SIMSAVE 15、7.39 单个多模组样本。只开放已识别布局，未覆盖全部游戏版本。没有游戏内加载验证。高级字段按模板解析，不识别的字段不提供编辑。参考站功能尚未完全覆盖，包括跨 DLC 迁移、重绘群系顶点、任意对象生成、游戏贴图渲染、自动提取退休档、联网分享、完整技能外观库、研究依赖和喷泉范围数据库等。
+分享链接包含完整存档数据。较大的存档会导出为分享文本，接收方可将文本文件拖入编辑器。仅向可信接收方分享。关闭页面后编辑历史会清空。
 
-详见 [来源与许可](docs/NOTICE.md)。
+## 实验功能
+
+- **工程完工** 会清除挖掘格，不产生掉落物。建造会移除工地库存，缺料不从其他仓库扣除。设备默认组件由游戏初始化。
+- **生成、移动和删除** 以对象锚点为准。生成使用当前存档中已有的类型，不复制网络身份、运行状态和库存。多格占地、引用、支撑和管线需要在游戏中确认。
+- **跨存档迁移** 使用目标版本的存档作为底档。两个星球按左下角对齐，取重叠区域，保留目标建筑锚点和未识别元素位置。目标复制人、科技、星图和 DLC 配置保留。暂不支持整档 DLC 转换。
+- **高级字段** 不自动推断科技前置、互斥特质、完整喷泉范围或模组规则。导出时的二进制回读不能代替游戏内验证。
+
+## 本地运行
+
+从成功的 Actions 构建下载 `ONI-SuperEdit`，解压后在目录中运行以下命令。
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。使用源码时，运行 `python -m http.server 8000 --directory docs`。源码默认不包含游戏图像，完整构建使用下列步骤。
+
+## 开发与测试
+
+需要 Node.js 24、Git 和 Chrome。构建脚本从固定版本提取游戏图标和建筑尺寸，不执行上游项目代码。
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/blueprintnotincluded/blueprintnotincluded.git upstream
+git -C upstream sparse-checkout set frontend/src/assets/ui_image frontend/src/assets/database
+git -C upstream checkout fb5fe81985cd669511a01a1f7343810663b0b325
+node scripts/assets.mjs upstream/frontend/src/assets
+node tests/regression.mjs
+npm install --no-save --ignore-scripts playwright@1.56.1
+node tests/browser.mjs
+```
+
+`tests/fixture.mjs` 生成合成测试数据。真实存档不纳入版本控制。使用原始回归样本时可运行 `node tests/regression.mjs "路径.sav"`，该测试包含特定地图和对象数量断言。
+
+## 部署
+
+仓库公开并在 **Settings → Pages → Source** 选择 **GitHub Actions** 后，推送到 main 或手动运行 [Pages 工作流](.github/workflows/pages.yml)。工作流在仓库转为公开时也会触发。私有状态仅执行测试并生成构建产物。
+
+## 贡献与许可
+
+提交问题时请说明游戏版本、DLC、模组、浏览器和复现步骤。请勿在公开 Issue 中附上含个人信息的存档。
+
+项目代码采用 [MIT 许可](LICENSE)。游戏素材归 Klei Entertainment 所有，使用范围见 [Player Creation Guidelines](https://support.klei.com/hc/en-us/articles/360029880791-Player-Creation-Guidelines)。本项目与 Klei Entertainment 无隶属关系。
+
+功能设计参考 [onimaxxing](https://onimaxxing.com/save-editor/) 和 [Duplicity](https://saveeditor.vercel.app/)。存档格式、数据表和游戏图像来源见 [第三方声明](docs/NOTICE.md)。

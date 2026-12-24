@@ -3,22 +3,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:">
-<title>轨道工坊 · ONI SuperEdit</title>
+<title>ONI SuperEdit · 缺氧存档编辑器</title>
 <link rel="stylesheet" href="style.css">
-<header><strong><i>◈</i> 轨道工坊</strong><small>ONI SUPEREDIT</small><span id="summary"></span>
-<button id="open">打开存档</button><input type="file" accept=".sav,.zip" hidden id="file">
-<div id="actions" hidden><button id="undo" title="Ctrl + Z">↶ 撤销</button> <button id="redo" title="Ctrl + Y">↷ 重做</button> <button id="download" class="primary">导出副本 ↓</button> <button id="zip">ZIP</button></div></header>
-<section id="welcome">
-<div class="intro"><small>OXYGEN NOT INCLUDED　 /　殖民地编辑器</small>
-<h1>从一格氧气，<br>到整个星球<span>。</span></h1>
-<p>在地图上框选地形，调整复制人的状态，<br>或一次处理所有待建工程。原存档始终保留。</p>
-<button id="pick" class="primary">选择本地存档　↗</button>
-<p>也可将 .sav 或 .zip 拖到此处</p></div>
-<div class="illustration"><canvas id="art" width="180" height="180"></canvas></div>
-</section>
+<header><strong>ONI SuperEdit</strong><span id="summary"></span>
+<button id="open">打开存档</button><input type="file" accept=".sav,.zip,.txt" hidden id="file">
+<div id="actions" hidden><button id="undo" title="Ctrl + Z">↶ 撤销</button> <button id="redo" title="Ctrl + Y">↷ 重做</button> <button id="download" class="primary">导出副本 ↓</button> <button id="zip">ZIP</button> <button id="share">分享</button></div></header>
+<section id="welcome"><div class="intro">
+<h1>《缺氧》存档编辑器</h1>
+<p>编辑地图、复制人、建筑和资源，批量完成挖掘与建造。</p>
+<div id="drop"><div id="preview"></div><button id="pick" class="primary">选择存档</button>
+<p>将 .sav、.zip 或分享文本拖放到此处</p></div>
+<details><summary>在 Windows 中查找存档</summary><p>在资源管理器地址栏输入</p><code>%USERPROFILE%\Documents\Klei\OxygenNotIncluded</code><p>本地存档位于 save_files，云存档位于 cloud_save_files。</p></details>
+</div></section>
 <div id="desk" hidden><nav></nav><main></main></div>
-<footer>本地处理 · 不上传存档　 |　实验版 · 请保留原档并在游戏中试载　
-<a href="NOTICE.md" target="_blank" rel="noopener">参考与许可</a></footer>
-<div id="toast" hidden role="status"></div>
-<script type="module" src="ui.mjs"></script>
+<footer>非官方工具 · 存档在本机处理 · 请保留原档并在游戏中试载　
+<a href="NOTICE.md" target="_blank" rel="noopener">来源与许可</a></footer>
+<script type="module" src="ui.mjs"></script><div id="toast" hidden role="status"></div>
 </html>
