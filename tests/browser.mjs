@@ -33,6 +33,7 @@ try{
  await page.locator('.group summary input').check()
  await page.getByText('已选 3 项').waitFor()
  await page.locator('.group summary b').click()
+ await page.locator('.group[open] .item button').first().waitFor()
  assert.equal(await page.getByText('定位',{exact:true}).count(),3)
  const tile=page.locator('.group img')
  if(await tile.count())await tile.evaluate(el=>el.decode())

@@ -137,7 +137,8 @@ export function grouped(list,rows,selected,esc,inspect,locate){
     body.append(line)
    }
   }
-  panel.ontoggle=fill
+  panel.querySelector('summary').onclick=e=>{if(e.target===box)return;e.preventDefault();panel.open=!panel.open;fill()}
+  panel.ontoggle=()=>{if(panel.open!==!!body.childElementCount)fill()}
   box.onchange=()=>{for(const r of items)box.checked?selected.add(r.index):selected.delete(r.index);count();fill();inspect()}
   list.append(panel)
  }
