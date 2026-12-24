@@ -125,3 +125,32 @@ if(process.argv[2]){
  for(const [k,v] of Object.entries({Wire:'电力',LiquidConduit:'水管',LogicWire:'自动化',Tile:'砖块',GasConduit:'气管'}))assert.equal(classify(s.objects.find(o=>o.name===k)),v)
  console.log({connectionMasks:n})
 }
+
+const {title}=await import('../docs/visual.mjs')
+for(const [key,name] of Object.entries({Dirt:'泥土',SandStone:'砂岩',Water:'水',DigPlacer:'挖掘',BasicForagePlant:'泥根'}))assert.equal(title(key),name)
+if(process.argv[2]){
+ const {containers,changeStock,stockModels}=await import('../docs/core.mjs')
+ const all=containers(s),boxes=all.filter(b=>b.o.name==='StorageLocker'),model=stockModels(s,all).get('Dirt')
+ assert.equal(all.filter(b=>b.error).length,0)
+ assert.ok(boxes.length>1)
+ for(const box of all)for(const item of box.items)assert.match(title(item.name),/\p{Script=Han}/u)
+ for(const op of ['add','replace','remove','clear']){
+  const changed=changeStock(s,boxes,op,model,555,boxes.map(b=>b.items[0]))
+  const next=await openSave(await changed.bytes()),after=containers(next)
+  assert.equal(all.length,after.length)
+  for(const b of all){
+   const a=after[b.index]
+   if(!boxes.includes(b)){
+    assert.deepEqual(s.b.slice(b.c.p,b.c.end),next.b.slice(a.c.p,a.c.end));continue
+   }
+   assert.ok(!a.error)
+   assert.equal(a.items.length,op==='clear'?0:b.items.length+({add:1,remove:-1,replace:0})[op])
+   if(op==='add'||op==='replace'){
+    const item=a.items.at(op==='add'?-1:0)
+    assert.equal(item.name,'Dirt')
+    assert.equal(item.fields.find(f=>f.path==='Units').v,555)
+   }
+  }
+ }
+ console.log({containers:all.length,stacks:all.flatMap(b=>b.items).length,lockers:boxes.length})
+}

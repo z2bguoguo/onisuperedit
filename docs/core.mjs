@@ -517,3 +517,87 @@ export function migrate(from,to,src,dst,include=false){
  }
  return {save:requests.length?spawn(result,requests):result,cells:copied.size,objects:requests.length,skipped:skipped.size}
 }
+
+// Each Storage payload owns an independent sequence of named nested game objects.
+export function containers(s){
+ const result=[]
+ for(const o of s.objects){
+  let slot=0
+  for(const c of o.parts.filter(c=>c.key==='Storage')){
+   const box={index:result.length,o,c,slot:++slot,items:[],error:false}
+   result.push(box)
+   try{
+    const r=new Reader(s.b,c.p+10,c.end)
+    check(s.templates.get('Storage')?.map(([,d])=>d.t).join(',')==='3,3,10,6')
+    for(let n=r.count(5000);n--;){
+     const start=r.p,name=r.s(),item=s.object(r,name),m=item.part('PrimaryElement')
+     const fields=m?s.fields({...m,parents:[...c.parents,c.p-4]}).filter(f=>/\.(Units|_Temperature|diseaseCount)$/.test(f.path)).map(f=>({...f,path:f.path.split('.').pop()})):[]
+     box.items.push({start,end:r.p,name,item,fields,box,position:box.items.length})
+    }
+    check(r.p===c.end)
+   }catch{box.error=true;box.items=[]}
+  }
+ }
+ return result
+}
+export function stockModels(s,boxes){
+ const models=new Map()
+ function add(o){
+  const m=o.part('PrimaryElement')
+  if(!models.has(o.name)&&m&&m.end-m.p===24&&o.part('Pickupable')&&!o.part('Storage')&&!o.part('CreatureBrain')&&!o.part('MinionIdentity')&&!o.part('Equippable')&&!o.part('Incubatable'))models.set(o.name,o)
+ }
+ for(const b of boxes)for(const it of b.items)add(it.item)
+ for(const o of s.objects)add(o)
+ return models
+}
+export function changeStock(s,boxes,op,model,amount,targets=[]){
+ check(['add','replace','remove','clear'].includes(op)&&boxes.length,'请选择容器和操作')
+ const edits=[],positions=new Set(targets.map(t=>t.start))
+ let id=op==='add'||op==='replace'?nextId(s):0
+ if(id)check(model&&amount>0&&amount<=1e6&&Number.isFinite(amount),'请选择物品并输入有效数量')
+ function make(owner,previous){
+  const parts=[],head=s.b.slice(model.start,model.start+41)
+  head.set(s.b.subarray(owner.start,owner.start+8))
+  const add=(k,b)=>parts.push(join([str(k),int(b.length),b]))
+  const identity=previous?.item.part('KPrefabID')
+  const uid=identity?s.d.getInt32(identity.p,true):id++
+  check(uid>0&&uid<2147483647)
+  add('KPrefabID',join([int(uid),int(0),int(0)]))
+  const m=model.part('PrimaryElement'),data=s.b.slice(m.p,m.end)
+  view(data).setFloat32(20,amount,true)
+  data.fill(0,12,20)
+  add('PrimaryElement',data)
+  for(const key of ['Edible','Klei.AI.Modifiers','Seed','Rottable']){
+   const c=model.part(key)
+   if(c)add(key,s.b.subarray(c.p,c.end))
+  }
+  if(previous){
+   const network=previous.item.part('ONI_Together.Networking.Components.NetworkIdentity')
+   if(network)add(network.key,s.b.subarray(network.p,network.end))
+  }
+  return join([str(model.name),head,int(parts.length),...parts])
+ }
+ let touched=0
+ for(const box of boxes){
+  check(!box.error&&s.objects[box.o.index]===box.o,'容器格式未知或已变更')
+  const data=[]
+  for(const item of box.items){
+   if(op==='clear'||(op!=='add'&&positions.has(item.start))){
+    check(!item.item.part('Storage')&&!item.item.part('MinionIdentity')&&!item.item.part('CreatureBrain'),'含嵌套容器或生物，无法安全替换或移除')
+    if(op==='replace')data.push(make(box.o,item))
+    touched++
+   }else data.push(s.b.subarray(item.start,item.end))
+  }
+  if(op==='add'){data.push(make(box.o));touched++}
+  check(data.length<=5000)
+  edits.push(collection(box.c,box.c.p+10,box.c.end,join([int(data.length),...data])))
+ }
+ check(touched>0,'没有可修改的内容物')
+ const next=patch(s,edits),verified=containers(next)
+ for(const b of boxes){
+  const found=verified[b.index]
+  const count=op==='clear'?0:b.items.length+(op==='add'?1:op==='remove'?-b.items.filter(t=>positions.has(t.start)).length:0)
+  check(found&&!found.error&&found.items.length===count,'容器回读校验失败')
+ }
+ return next
+}

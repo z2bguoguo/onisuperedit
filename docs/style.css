@@ -70,3 +70,41 @@ aside h3:first-child{background:#883960;margin:-16px -16px 14px;padding:10px 16p
 #layers button[aria-pressed=false]{color:#ada8b8;background:#272631}
 #layers button[aria-pressed=true]:before{content:'✓ '}
 #layers output{font-size:12px;color:var(--dim)}
+
+/* Map workspace */
+.contents{max-height:32vh;overflow:auto}
+.contents img{width:24px;height:24px;object-fit:contain}
+.mapping{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.mapping footer,.mapping nav small,.mapping #layers output{display:none}
+.mapping #desk{display:flex;flex-direction:column;min-height:0;flex:1}
+.mapping #desk main{padding:0;flex:1;min-height:0}
+.mapping .grid,.mapping section.panel{height:100%;position:relative;display:block;padding:0;margin:0;border:none;box-shadow:none}
+.mapping #viewport{position:absolute;inset:0;height:100%;border:0;border-radius:0}
+.mapping :is(header,nav,.controls,#layers,#rail,#hotbar){color-scheme:light;color:#302b29;font-size:13px;--dim:#695f59}
+.mapping :is(header,nav,.controls,#layers,#rail){background:#fcf9f2f5;border:0;border-bottom:1px solid #241b1526;padding:4px 12px;gap:4px}
+.mapping header{flex-wrap:nowrap;overflow:auto}
+.mapping strong{font-size:16px;white-space:nowrap}
+.mapping #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-left:8px}
+.mapping #actions{display:flex;white-space:nowrap;gap:3px}
+.mapping nav{display:flex;overflow:auto;flex:none;scrollbar-width:thin;background:#faf7f1}
+.mapping :is(header,nav,.controls,#layers,#rail,#hotbar) :is(button,select,summary){padding:5px 9px;font:inherit;line-height:20px;color:inherit;background:transparent;box-shadow:none;border:0;border-radius:5px;width:auto;white-space:nowrap;flex:none;margin:0;cursor:pointer}
+.mapping :is(header,nav,.controls,#layers,#rail,#hotbar) :is(button,select,summary):hover{background:#e6dfd3;color:#241f1e}
+.mapping :is(header,nav,#layers,#rail) :is(.active,.primary){background:#292422;color:white}
+.mapping :is(.controls,#layers,#rail,#hotbar,#hover){position:absolute;z-index:2;border-radius:8px;padding:4px;box-shadow:0 2px 9px #10090547}
+.mapping .controls{top:10px;left:10px;margin:0;max-width:calc(100% - 20px);flex-wrap:nowrap;overflow:auto}
+.mapping .controls select{max-width:145px}
+.mapping #layers{top:10px;right:10px;margin:0;max-width:min(510px,95%);justify-content:flex-end;gap:1px;z-index:4}
+.mapping #layers details[open]{border:0}
+.mapping #layers details button{margin:2px}
+.mapping #layers button[aria-pressed=false]{background:#eae6de;color:#635e57}
+.mapping #rail{left:10px;top:50%;transform:translateY(-50%);display:grid}
+.mapping #rail button{padding:9px}
+.mapping #rail svg{display:block}
+.mapping #hotbar{bottom:8px;left:55px;max-width:calc(100% - 60px);gap:7px;box-shadow:none}
+.mapping #hotbar button{display:flex;background:#fffcf5;font-size:12px;padding:5px 8px;gap:2px;min-width:52px;border-radius:10px;box-shadow:0 2px 4px #120a085c}
+.mapping #hotbar img{width:30px;height:30px;object-fit:contain}
+.mapping #hover{white-space:pre-line;pointer-events:none;background:#1c1a20ef;border:1px solid #fff3;color:#fffcf6;margin:0;padding:10px 13px;max-width:min(290px,85vw);line-height:1.75}
+.mapping #desk aside.panel{position:absolute;z-index:3;top:60px;right:10px;bottom:12px;width:min(330px,85vw);max-height:none;margin:0;overflow:auto;box-shadow:0 8px 24px #0006}
+.mapping #closeEdit{position:absolute;right:8px;top:3px;padding:4px 9px;font-size:12px}
+@media(max-width:1080px){.mapping #layers{top:56px}.mapping #desk aside.panel{top:102px}.mapping #summary{display:none}.mapping header{justify-content:space-between}}
+@media(max-width:520px){.mapping #layers{flex-wrap:nowrap;overflow:auto;justify-content:flex-start}.mapping #layers:has(details[open]){flex-wrap:wrap}.mapping #desk aside.panel{bottom:88px;top:110px}.mapping strong{display:none}}

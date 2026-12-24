@@ -50,7 +50,7 @@ export function starGrid({s,main,commit,toast}){
  main.querySelector('h2').after(pane)
  const canvas=pane.querySelector('canvas'),ctx=canvas.getContext('2d'),menu=pane.querySelector('select'),note=pane.querySelector('span')
  const taken=new Map(points.map(p=>[p.q.v+','+p.r.v,p.o])),slots=[],selected=new Set()
- for(const {o} of points)if(spawnType(o)==='星图')menu.add(new Option(o.name,o.index))
+ for(const {o} of points)if(spawnType(o)==='星图')menu.add(new Option(title(o.name),o.index))
  const d=480/rings
  for(let q=1-rings;q<rings;q++)for(let r=1-rings;r<rings;r++){
   if(Math.abs(q+r)>=rings)continue
@@ -72,7 +72,7 @@ export function starGrid({s,main,commit,toast}){
   const b=canvas.getBoundingClientRect()
   return slots.find(p=>Math.hypot(p.x-(e.clientX-b.left)*1000/b.width,p.y-(e.clientY-b.top)*860/b.height)<d/2)
  }
- canvas.onpointermove=e=>{const p=hit(e);if(p)note.textContent='已选 '+selected.size+' 格 · '+p.q+', '+p.r+' · '+(p.o?.name||'空位')}
+ canvas.onpointermove=e=>{const p=hit(e);if(p)note.textContent='已选 '+selected.size+' 格 · '+p.q+', '+p.r+' · '+(p.o?title(p.o.name):'空位')}
  canvas.onclick=e=>{const p=hit(e);if(!p||p.o)return;selected.has(p)?selected.delete(p):selected.add(p);draw()}
  pane.querySelector('button').onclick=()=>{
   if(!selected.size||!menu.value)return toast('请选择目的地和空位')

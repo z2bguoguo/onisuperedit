@@ -1,6 +1,6 @@
 import {layerPanel,phase} from './layers.mjs'
 import {detailLayer,title,icon} from './visual.mjs'
-import {finish,task} from './core.mjs'
+import {finish,task,vacuum} from './core.mjs'
 import {mapTools} from './tools.mjs'
 import {biomes,patch,pasteTerrain} from './core.mjs'
 const palette={Vacuum:'#101827',Oxygen:'#4e96b2',Water:'#2584da',DirtyWater:'#788745',ContaminatedOxygen:'#849957',CarbonDioxide:'#454964',Hydrogen:'#c16199',ChlorineGas:'#a8c65c',Dirt:'#885947',SandStone:'#c79770',Sand:'#debc7c',IgneousRock:'#84586b',Granite:'#705675',Obsidian:'#523969',Unobtanium:'#27263d',Ice:'#a1e1ef',SlimeMold:'#739547',Algae:'#536e43',Cuprite:'#d67852',GoldAmalgam:'#e2bd57',CrudeOil:'#453044',Magma:'#ff673e',Katairite:'#43435c',SedimentaryRock:'#9c7d60'}
@@ -8,15 +8,16 @@ const cn={Vacuum:'真空',Oxygen:'氧气',Water:'水',DirtyWater:'污染水',Con
 export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate}){
  const $=q=>main.querySelector(q),{w,h}=s
  const cells=state.cells??=new Set()
- main.innerHTML=`<div class="grid"><section class="panel"><div class="row">
+ main.innerHTML=`<div class="grid"><section class="panel"><div class="row controls">
  <select id="mode"><option>元素</option><option>温度</option><option>质量</option><option>病菌</option><option>可见度</option><option>损伤</option><option>生物群系</option></select>
- <select id="tool"><option>框选</option><option>画笔</option><option>连通区域</option><option>全图同元素</option><option>平移</option></select>
+ <select id="tool" hidden><option>框选</option><option>画笔</option><option>连通区域</option><option>全图同元素</option><option>平移</option></select>
  <select id="size"><option value="0">1 × 1</option><option value="1">3 × 3</option><option value="2">5 × 5</option><option value="5">11 × 11</option></select>
- <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button></div>
+ <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button><button id="png">PNG</button><button id="inspect">编辑选区</button></div>
+ <div id="rail"></div>
  <div id="viewport"><canvas id="map"></canvas></div>
- <div id="hotbar"></div><p id="hover">滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
- <div class="row"><button id="png">导出 PNG</button></div></section>
- <aside class="panel"><h3 id="count"></h3><div id="picked"></div>
+ <div id="hotbar"></div><p id="hover" hidden>滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
+ </section>
+ <aside class="panel" hidden><h3 id="count"></h3><button id="closeEdit">收起面板</button><div id="picked"></div>
  <div class="row"><button id="clear">清空</button><button id="invert">反选</button><button id="objects">查看可见对象</button></div>
  <label><input type="checkbox" id="append"> 保留上次选区</label>
  <hr><h3>编辑地形</h3><div class="muted">留空的字段保持原值。真空会清除温度、质量和病菌。</div>
@@ -33,12 +34,35 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  const canvas=$('#map'),box=$('#viewport'),ctx=canvas.getContext('2d'),layer=$('#mode'),tool=$('#tool')
  canvas.width=w;canvas.height=h
  layer.value=state.layer||'元素';tool.value=state.tool||'框选'
+ const pane=$('aside'),tip=$('#hover')
+ $('#inspect').onclick=()=>pane.hidden=!pane.hidden
+ $('#closeEdit').onclick=()=>pane.hidden=true
+ const rail=$('#rail')
+ for(const [key,path] of [
+  ['平移','M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4'],
+  ['框选','M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M3 11v2M21 11v2M11 3h2M11 21h2'],
+  ['连通区域','M8 4C0 7 2 18 10 18S24 10 19 6Q15 2 8 4ZM5 16L3 22'],
+  ['全图同元素','M4 20L16 8M7 17l-2-2L16 4l3 3-3 3M5 4v6M2 7h6M18 14v6M15 17h6'],
+  ['画笔','M9 14L19 3q4-1 2 3L11 16M9 14Q5 13 5 17L2 21Q12 22 11 16Z']
+ ]){
+  const b=document.createElement('button')
+  b.title=key;b.setAttribute('aria-label',key)
+  b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="'+path+'"/></svg>'
+  b.onclick=()=>{tool.value=key;tool.onchange()};rail.append(b)
+ }
+ function syncTool(){
+  for(const b of rail.children)b.classList.toggle('active',b.title===tool.value)
+  $('#size').hidden=tool.value!=='画笔'
+  box.style.cursor=tool.value==='平移'?'grab':'crosshair'
+ }
+ syncTool()
+ box.onpointerleave=()=>tip.hidden=true
  const ids=new Set(Object.keys(elements).map(Number)),cache=new Map(),at=new Map()
  for(const o of s.objects){
   if(o.x<0||o.x>=w||o.y<0||o.y>=h)continue
   const i=s.at(o);if(!at.has(i))at.set(i,[]);at.get(i).push(o)
  }
- const name=id=>cn[elements[id]]||elements[id]||'#'+id
+ const name=id=>cn[elements[id]]||(elements[id]&&title(elements[id]))||'#'+id
  const shown=layerPanel(main,state,()=>{layer.value='元素';base()})
  const visibleAt=i=>(at.get(i)||[]).filter(shown)
  const redraw=detailLayer({s,state,box,at,cells,mode:layer,shown})
@@ -173,19 +197,25 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  }
  box.onpointermove=e=>{
   const [x,y]=point(e)
+  tip.hidden=true
   if(drag?.pan){state.x=e.clientX-drag.x;state.y=e.clientY-drag.y;transform();return}
   if(!valid(x,y))return
   const i=y*w+x,c=s.cell(i)
-  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+visibleAt(i).map(o=>title(o.name)).join(' / ')
+  tip.hidden=!!drag
+  $('#hover').textContent=x+', '+y+'  ·  '+name(c.id)+'\n'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'\n'+visibleAt(i).map(o=>title(o.name)).join(' / ')
   if(layer.value==='生物群系'){
    const z=zones.find(t=>ctx.isPointInPath(poly(t),x+.5,h-y-.5))
    if(z)$('#hover').textContent+='　区域 '+z.zone.v+' / 群系 '+z.index.v
   }
+  const r=box.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top
+  tip.style.left=Math.max(0,px+tip.offsetWidth+18>r.width?px-tip.offsetWidth-14:px+14)+'px'
+  tip.style.top=Math.max(0,py+tip.offsetHeight+18>r.height?py-tip.offsetHeight-14:py+14)+'px'
   if(!drag)return
   if(drag.before){cells.clear();for(const j of drag.before)cells.add(j);rect(drag.x,drag.y,x,y);draw()}
   else brush(x,y)
  }
- box.onpointerup=box.onpointercancel=()=>drag=null
+ box.onpointerup=()=>{if(!drag?.pan&&cells.size)pane.hidden=false;drag=null}
+ box.onpointercancel=()=>drag=null
  $('#clear').onclick=()=>{cells.clear();draw()}
  $('#invert').onclick=()=>{for(let i=0;i<w*h;i++)cells.has(i)?cells.delete(i):cells.add(i);draw()}
  $('#objects').onclick=()=>{
@@ -200,7 +230,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   d.drawImage($('#detail'),0,0,out.width,out.height)
   const a=document.createElement('a');a.download='map.png';a.href=out.toDataURL();a.click()
  }
- layer.onchange=base;tool.onchange=()=>state.tool=tool.value
+ layer.onchange=base;tool.onchange=()=>{state.tool=tool.value;syncTool()}
  function apply(options,target=cells){
   if(!target.size)return toast('请先选择地形')
   if(!Object.keys(options).length)return toast('请先指定字段')
@@ -228,7 +258,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  const hq=s.objects.find(o=>o.name==='Headquarters')
  const home=()=>{
   if(!hq)return fit()
-  state.z=Math.min(28,box.clientWidth/36,box.clientHeight/24)
+  state.z=Math.min(40,Math.max(16,box.clientWidth/62,box.clientHeight/33))
   state.x=box.clientWidth/2-hq.x*state.z;state.y=box.clientHeight/2-(h-hq.y)*state.z
   transform()
  }
@@ -245,7 +275,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  function openPalette(kind){
   const select=$('#kind')
   if(![...select.options].some(o=>o.value===kind))return toast('存档中没有可用的'+kind+'类型')
-  select.value=kind;select.onchange()
+  pane.hidden=false;select.value=kind;select.onchange()
   const panel=select.closest('details');panel.open=true;panel.scrollIntoView({block:'nearest'})
  }
  if(!state.z&&!state.focus&&hq)home()
@@ -258,5 +288,5 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   state.focus=false
  }
  state.z?transform():fit();base()
- for(const id of [...ids].sort((a,b)=>name(a).localeCompare(name(b),'zh')))$('#element').add(new Option(name(id)+' · '+(elements[id]||id),id))
+ for(const id of [...ids].sort((a,b)=>name(a).localeCompare(name(b),'zh')))$('#element').add(new Option(name(id),id))
 }

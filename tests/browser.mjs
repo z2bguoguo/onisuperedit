@@ -22,6 +22,12 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port)
  await page.setInputFiles('#file',{name:'demo.sav',mimeType:'application/octet-stream',buffer:Buffer.from(await fixture())})
  await page.waitForSelector('#map')
+ const area=await page.locator('#viewport').boundingBox()
+ assert.ok(area.width>=1250&&area.height>=600)
+ assert.equal(await page.locator('aside').isVisible(),false)
+ await page.locator('#rail [aria-label="画笔"]').click()
+ assert.equal(await page.locator('#size').isVisible(),true)
+ await page.locator('#rail [aria-label="框选"]').click()
  const layers=page.locator('#layers')
  await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/connection_sprites_Tile_3.png')))
  for(const name of ['水管','电力','气管','自动化','运输','工程','全部','常规']){
@@ -34,6 +40,11 @@ try{
  assert.equal(await wire.getAttribute('aria-pressed'),'true')
  await layers.locator('summary').click()
  await layers.locator('[data-solo="常规"]').click()
+ await page.locator('#map').click()
+ await page.click('#dig')
+ await page.waitForSelector('#undo:enabled')
+ await page.click('#undo')
+ await page.waitForSelector('#redo:enabled')
  await page.locator('#map').click()
  await page.fill('#mass','12')
  await page.click('#apply')
@@ -51,7 +62,7 @@ try{
  if(await tile.count())await tile.evaluate(el=>el.decode())
  await page.getByText('定位',{exact:true}).first().click()
  await page.waitForSelector('#detail')
- for(const key of ['世界设置','延时回放','日报','复制人']){
+ for(const key of ['仓储','库存明细','研究','日程','星图','植物','动物','喷泉','物资','待生成','全部对象','变更','迁移','世界设置','延时回放','日报','复制人']){
   await page.locator('nav button').filter({hasText:key}).click()
   await page.locator('main h2').waitFor()
  }

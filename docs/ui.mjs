@@ -1,3 +1,4 @@
+import {stockRows,stockPanel} from './stock.mjs'
 import {title as displayName,icon,grouped} from './visual.mjs'
 import {starGrid,transfer,shareText,decodeShare} from './tools.mjs'
 import {timelapse} from './local.mjs'
@@ -12,8 +13,8 @@ import {mapEditor} from './map.mjs'
 const $=q=>document.querySelector(q),main=$('main')
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const fmt=v=>typeof v==='number'?+v.toFixed(4):v
-const names={HitPoints:'生命值',Stress:'压力',Stamina:'体力',Calories:'卡路里（千卡 × 1000）',Bladder:'膀胱',Breath:'呼吸',ImmuneLevel:'免疫',Temperature:'体温 K',Toxicity:'毒性',RadiationBalance:'辐射',Decor:'装饰',Maturity:'成熟度',Age:'年龄',Wildness:'野性',Fertility:'繁殖',Digging:'挖掘',Construction:'建造',Athletics:'运动',Learning:'学习',Strength:'力量',Cooking:'烹饪',Ranching:'畜牧',Botanist:'农业',Machinery:'机械',Medicine:'医疗',Creativity:'创作',Kindness:'关怀',Immunity:'免疫',level:'等级',experience:'经验',totalExperienceGained:'技能总经验',ElementID:'元素',_Temperature:'温度 K',Units:'数量',diseaseCount:'病菌数',priority_value:'优先级',complete:'已研究',GroupId:'日程类型',scaledRate:'喷发速率',scaledIterationLength:'喷发周期',scaledIterationPercent:'喷发占比',scaledYearLength:'活跃周期',scaledYearPercent:'活跃占比'}
-const label=k=>k.split('.').map(x=>names[x]||x).join(' · ')
+const names={MinionIdentity:'身份',MinionResume:'技能',PrimaryElement:'主体元素',Prioritizable:'任务优先级',masterPrioritySetting:'优先级设置',Geyser:'喷泉',configuration:'参数',rateRoll:'产量系数',yearPercentRoll:'活跃占比系数',yearLengthRoll:'活跃周期系数',iterationPercentRoll:'喷发占比系数',iterationLengthRoll:'喷发周期系数',serializedTimeShift:'时间偏移',name:'名称',gender:'性别',voiceIdx:'声线编号',arrivalTime:'到达时间',techId:'科技编号',alarmActivated:'闹钟',location_x:'横坐标',location_y:'纵坐标',temperature:'温度 K',units:'数量',element:'元素',id:'类型编号',BuildingHP:'建筑耐久',hitPoints:'耐久值',BuildingComplete:'完工信息',creationTime:'建造时间',m_location:'星图位置',q:'轴坐标 Q',r:'轴坐标 R',HitPoints:'生命值',Stress:'压力',Stamina:'体力',Calories:'卡路里（千卡 × 1000）',Bladder:'膀胱',Breath:'呼吸',ImmuneLevel:'免疫',Temperature:'体温 K',Toxicity:'毒性',RadiationBalance:'辐射',Decor:'装饰',Maturity:'成熟度',Age:'年龄',Wildness:'野性',Fertility:'繁殖',Digging:'挖掘',Construction:'建造',Athletics:'运动',Learning:'学习',Strength:'力量',Cooking:'烹饪',Ranching:'畜牧',Botanist:'农业',Machinery:'机械',Medicine:'医疗',Creativity:'创作',Kindness:'关怀',Immunity:'免疫',level:'等级',experience:'经验',totalExperienceGained:'技能总经验',ElementID:'元素',_Temperature:'温度 K',Units:'数量',diseaseCount:'病菌数',priority_value:'优先级',complete:'已研究',GroupId:'日程类型',scaledRate:'喷发速率',scaledIterationLength:'喷发周期',scaledIterationPercent:'喷发占比',scaledYearLength:'活跃周期',scaledYearPercent:'活跃占比'}
+const label=k=>k.split('.').map(x=>names[x]||displayName(x)).join(' · ')
 $('#preview').innerHTML=['ManualGenerator','ResearchCenter','LiquidPump','Electrolyzer','StorageLocker'].map(icon).join('')
 let s,tab='地图',history=[],cursor=0,selected=new Set(),query='',timer,busy=false,rows=[],fieldKey='',mapState={}
 function toast(msg,delay=4500){
@@ -101,13 +102,14 @@ const categories={
  地图:null,复制人:o=>o.part('MinionIdentity'),工程:task,建筑:o=>o.part('BuildingComplete'),
  动物:o=>o.part('CreatureBrain'),植物:o=>o.part('Uprootable')||o.part('Growing'),
  喷泉:o=>o.part('Geyser'),星图:o=>o.parts.some(c=>c.key.includes('GridEntity'))||o.name.includes('SpacePOI'),
- 库存明细:null,仓储:o=>o.part('Storage'),物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
+ 库存明细:null,仓储:null,物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
  研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,延时回放:null,迁移:null,世界设置:null,全部对象:()=>true,变更:null
 }
 function go(t){tab=t;selected.clear();query='';fieldKey='';render()}
 const globalFields=key=>s.fields(s.objects.find(o=>o.name==='SaveGame')?.part(key))
 let chores=new Map()
 function render(){
+ document.body.classList.toggle('mapping',tab==='地图')
  dispose?.();dispose=null
  const groups=globalFields('ChoreGroupManager')
  chores=new Map(groups.filter(f=>f.path.endsWith('.key.hash')).map(f=>[f.v,groups.find(g=>g.path===f.path.replace(/hash$/,'name'))?.v||f.v]))
@@ -118,7 +120,7 @@ function render(){
  for(const [key,filter] of Object.entries(categories)){
   const btn=document.createElement('button')
   btn.className=key===tab?'active':''
-  btn.innerHTML=key+'<small>'+(typeof filter==='function'?s.objects.filter(filter).length:key==='变更'?cursor:'')+'</small>'
+  btn.innerHTML=key+'<small>'+(['仓储','库存明细'].includes(key)?stockRows(s,key).length:typeof filter==='function'?s.objects.filter(filter).length:key==='变更'?cursor:'')+'</small>'
   btn.onclick=()=>go(key);nav.append(btn)
  }
  if(tab==='地图')return mapEditor({s,main,commit,check,paint,elements,toast,esc,state:mapState,locate:items=>{
@@ -137,7 +139,7 @@ function render(){
  if(tab==='延时回放'){dispose=timelapse(main);return}
  if(tab==='世界设置'){
   const options=settings(s),toggles=options.filter(x=>['Enabled','Disabled'].includes(x.f.v)&&x.name!=='SaveToCloud')
-  main.innerHTML='<h2>世界设置</h2><section class="panel"><p>仅开放已有的开关项。世界种子、难度和云存档选项仅供查看。</p><div class="row"><button id="on">选中项启用</button><button id="off">选中项禁用</button></div>'+options.map(x=>'<label class="item"><input type="checkbox" value="'+toggles.indexOf(x)+'" '+(toggles.includes(x)?'':'disabled')+'><b>'+esc(x.name)+'</b>'+esc(x.f.v)+'</label>').join('')+'</section>'
+  main.innerHTML='<h2>世界设置</h2><section class="panel"><p>仅开放已有的开关项。世界种子、难度和云存档选项仅供查看。</p><div class="row"><button id="on">选中项启用</button><button id="off">选中项禁用</button></div>'+options.map(x=>'<label class="item"><input type="checkbox" value="'+toggles.indexOf(x)+'" '+(toggles.includes(x)?'':'disabled')+'><b>'+esc(displayName(x.name))+'</b>'+esc(displayName(x.f.v))+'</label>').join('')+'</section>'
   for(const [id,value] of [['#on','Enabled'],['#off','Disabled']])$(id).onclick=()=>{
    const rows=[...main.querySelectorAll('input:checked')].map(x=>toggles[+x.value])
    if(rows.length&&confirm('修改 '+rows.length+' 个世界设置，可能影响成就和难度。继续？'))commit('世界开关 '+value+' × '+rows.length,()=>setOptions(s,rows,value))
@@ -145,8 +147,8 @@ function render(){
   return
  }
  const filter=categories[tab]
- if(tab==='库存明细'){
-  rows=inventory(s).map(item=>({...item,detail:item.owner+' · '+fmt(item.fields.find(f=>f.path==='Units')?.v)}))
+ if(['库存明细','仓储'].includes(tab)){
+  rows=stockRows(s,tab)
  }else if(typeof filter==='string'){
   const groups=new Map()
   for(const f of globalFields(filter)){
@@ -155,7 +157,7 @@ function render(){
    const index=+match[1]
    if(!groups.has(index))groups.set(index,{index,fields:[],name:'#'+(index+1)})
    const row=groups.get(index),path=match[2]
-   if(['techId','name','id'].includes(path))row.name=f.v
+   if(['techId','name','id'].includes(path))row.name=f.v||row.name
    if(path==='complete')row.detail=f.v?'已完成':'未研究'
    if(path==='location_x')row.x=f.v
    if(path==='location_y')row.y=f.v
@@ -180,14 +182,14 @@ function render(){
 function filtered(){return rows.filter(r=>(r.name+' '+displayName(r.name)+' '+(r.detail||'')+' '+Math.floor(r.x)+','+Math.floor(r.y)).toLowerCase().includes(query.toLowerCase()))}
 function drawList(){
  const list=$('.list'),scroll=list.scrollTop
- if(['建筑','工程','植物','动物','物资','仓储'].includes(tab)){
+ if(['建筑','工程','植物','动物','物资'].includes(tab)){
   list.onchange=null
   grouped(list,filtered(),selected,esc,inspect,r=>{
    mapState={cells:new Set([s.at(r.o)]),focus:true,solo:'全部'};go('地图')
   })
   list.scrollTop=scroll;inspect();return
  }
- list.innerHTML=filtered().map(r=>'<label class="item"><input type="checkbox" value="'+r.index+'" '+(selected.has(r.index)?'checked':'')+'><b>'+esc(r.name)+'</b><span>'+esc(r.detail||'')+'</span><span>'+(r.x!=null?Math.floor(r.x)+', '+Math.floor(r.y):'')+'</span></label>').join('')
+ list.innerHTML=filtered().map(r=>'<label class="item"><input type="checkbox" value="'+r.index+'" '+(selected.has(r.index)?'checked':'')+'>'+icon(r.name)+'<b>'+esc(displayName(r.name))+'</b><span>'+esc(r.detail||'')+'</span><span>'+(r.x!=null?Math.floor(r.x)+', '+Math.floor(r.y):'')+'</span></label>').join('')
  list.scrollTop=scroll
  list.onchange=e=>{const i=+e.target.value;selected.has(i)?selected.delete(i):selected.add(i);inspect()}
  inspect()
@@ -197,7 +199,7 @@ function fields(row,shared){
  const o=row.o,all=[]
  for(const c of o.parts){
   if(shared&&!shared.has(c.key))continue
-  if(['WorldGenSpawner','ReportManager','Research','ScheduleManager','StateMachineController'].includes(c.key))continue
+  if(['Storage','WorldGenSpawner','ReportManager','Research','ScheduleManager','StateMachineController'].includes(c.key))continue
   const list=s.fields(c)
   const keys=new Map(list.filter(f=>/\.key(\.hash)?$/.test(f.path)).map(f=>[f.path.split(']')[0],f.v]))
   for(const f of list){
@@ -228,6 +230,20 @@ function inspect(){
  }
  if(tab==='库存明细')aside.insertAdjacentHTML('beforeend','<p>数量采用游戏内部单位。修改库存不会检查仓储容量或配方，请避免超载。</p>')
  if(!n){aside.insertAdjacentHTML('beforeend','<p>勾选左侧记录，可同时修改多个对象的同一参数。切换分类会清空选择。</p>');return}
+ const showStock=()=>stockPanel({s,tab,chosen,aside,action,commit,toast,open:items=>{
+  if(!items.length)return toast('容器为空')
+  const keys=new Set(items.map(t=>t.start))
+  tab='库存明细';query='';fieldKey='Units';selected=new Set(stockRows(s,tab).filter(r=>keys.has(r.item.start)).map(r=>r.index));render()
+  $('.list input:checked')?.scrollIntoView({block:'nearest'})
+ }})
+ if(tab==='仓储')return showStock()
+ if(chosen.every(r=>r.o?.part('Storage'))){
+  action('编辑容器内容物',()=>{
+   const indexes=new Set(chosen.map(r=>r.o.index))
+   tab='仓储';selected=new Set(stockRows(s,tab).filter(r=>indexes.has(r.box.o.index)).map(r=>r.index));fieldKey='';query='';render()
+   $('.list input:checked')?.scrollIntoView({block:'nearest'})
+  })
+ }
  const sharedParts=chosen.every(r=>r.o)?new Set(chosen[0].o.parts.map(c=>c.key).filter(k=>chosen.every(r=>r.o.part(k)))):null
  const blocks=new Map([['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygene','洗浴']])
  if(tab==='日程')for(const row of rows)for(const f of row.fields){
@@ -258,7 +274,7 @@ function inspect(){
     summary.textContent='查看选中项原值';list.className='list'
     for(const [i,row] of chosen.entries()){
      const line=document.createElement('div');line.className='item'
-     line.textContent=row.name+'　'+fmt(fs[i].v);list.append(line)
+     line.textContent=displayName(row.name)+'　'+fmt(fs[i].v);list.append(line)
     }
     preview.append(summary,list);box.append(preview)
    }
@@ -269,7 +285,7 @@ function inspect(){
    if(input.tagName==='SELECT'){
     const options=appearance&&tab==='复制人'?[...new Set(rows.flatMap(r=>fields(r).filter(f=>f.path===fieldKey).map(f=>f.v)))].map(v=>[v,v]):id?Object.entries(elements):schedule?blocks:[[0,'否'],[1,'是']]
     input.add(new Option('请选择',''))
-    for(const [v,k] of options)input.add(new Option(k,v))
+    for(const [v,k] of options)input.add(new Option(displayName(k),v))
    }else{input.type=f.t===12?'text':'number';input.step='any'}
    if(same)input.value=f.v
    const title=document.createElement('label')
@@ -296,11 +312,12 @@ function inspect(){
   select.onchange=update;$('#find').oninput=choices;choices()
  }else aside.insertAdjacentHTML('beforeend','<p>没有可一起编辑的共同字段。</p>')
  aside.insertAdjacentHTML('beforeend','<hr>')
+ if(tab==='库存明细')return showStock()
  if(tab==='复制人'){
   function editCollection(kind,title,values){
    const details=document.createElement('details'),summary=document.createElement('summary'),sel=document.createElement('select')
    summary.textContent=title;details.append(summary);sel.multiple=true;sel.size=6
-   for(const v of values)sel.add(new Option(v,v))
+   for(const v of values)sel.add(new Option(displayName(v),v))
    details.append(sel)
    for(const add of [true,false]){
     const b=document.createElement('button');b.textContent=add?'添加选中项':'移除选中项'
@@ -327,7 +344,7 @@ function inspect(){
    const fs=s.fields(o.part('Deconstructable')),hash=fs.find(f=>f.path.endsWith('[0].hash')),tag=fs.find(f=>f.path.endsWith('[0].name'))
    if(hash&&tag)mat.set(hash.v,tag.v)
   }
-  for(const [id,name] of mat)sel.add(new Option(name,id))
+  for(const [id,name] of mat)sel.add(new Option(displayName(name),id))
   aside.append(sel)
   action('更换建筑材料',()=>{
    if(sel.value&&confirm('同步修改主体元素、拆除材料及普通实心砖地形。请确认材料适用于目标建筑。'))commit('更换建材 × '+n,()=>material(s,chosen.map(r=>r.o),+sel.value,mat.get(+sel.value)))
@@ -335,7 +352,7 @@ function inspect(){
  }
  if(tab==='喷泉'){
   const sel=document.createElement('select')
-  for(const r of rows)sel.add(new Option(r.name+' · '+Math.floor(r.x)+','+Math.floor(r.y),r.index))
+  for(const r of rows)sel.add(new Option(displayName(r.name)+' · '+Math.floor(r.x)+','+Math.floor(r.y),r.index))
   aside.append(sel)
   action('套用此喷泉类型与参数',()=>{
    if(confirm('复制来源喷泉配置，已分析状态和其他组件保留。继续？'))commit('替换喷泉 × '+n,()=>swapGeysers(s,chosen.map(r=>r.o),s.objects[+sel.value]),true)
