@@ -361,3 +361,22 @@ export function setOptions(s,items,value){
  const head=join([s.head.subarray(0,4),int(json.length),s.head.subarray(8,16),json,s.head.subarray(16+view(s.head).getInt32(4,true))])
  return new Save({...s,head,info},next.b)
 }
+export function inventory(s){
+ const rows=[]
+ for(const o of s.objects){
+  for(const c of o.parts.filter(c=>c.key==='Storage')){
+   const groups=new Map()
+   for(const f of s.fields(c)){
+    const m=f.path.match(/^Storage\.(.+)\[(\d+)\]\.PrimaryElement\.(.+)$/)
+    if(!m||!['Units','_Temperature','diseaseCount'].includes(m[3]))continue
+    if(!groups.has(m[2]))groups.set(m[2],{name:m[1],x:o.x,y:o.y,owner:o.name,fields:[]})
+    groups.get(m[2]).fields.push({...f,path:m[3]})
+   }
+   for(const entry of groups.values()){
+    entry.index=rows.length
+    rows.push(entry)
+   }
+  }
+ }
+ return rows
+}

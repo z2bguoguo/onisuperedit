@@ -72,3 +72,13 @@ if(process.argv[2]){
  assert.ok(research.length>0)
  console.log({schedules:schedule.length,techs:research.length,settings:settings(s).length})
 }
+if(process.argv[2]){
+ const {inventory}=await import('../docs/core.mjs')
+ const items=inventory(s)
+ const units=r=>r.fields.find(f=>f.path==='Units')
+ const next=inventory(patch(s,items.slice(0,2).map(r=>[units(r),1.5])))
+ assert.equal(units(next[0]).v,1.5)
+ assert.equal(units(next[1]).v,1.5)
+ assert.equal(units(next[2]).v,units(items[2]).v)
+ console.log({inventory:items.length})
+}

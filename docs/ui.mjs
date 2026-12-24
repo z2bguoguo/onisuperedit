@@ -2,7 +2,7 @@ import {timelapse} from './local.mjs'
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
 let dispose
 import {skills} from './skills.mjs'
-import {material,swapGeysers,changeSet,settings,setOptions} from './core.mjs'
+import {material,swapGeysers,changeSet,settings,setOptions,inventory} from './core.mjs'
 import {openSave,check,patch,paint,finish,task,remove,vacuum} from './core.mjs'
 import {archive,unpack} from './zip.mjs'
 import {elements} from './elements.mjs'
@@ -93,7 +93,7 @@ const categories={
  地图:null,复制人:o=>o.part('MinionIdentity'),工程:task,建筑:o=>o.part('BuildingComplete'),
  动物:o=>o.part('CreatureBrain'),植物:o=>o.part('Uprootable')||o.part('Growing'),
  喷泉:o=>o.part('Geyser'),星图:o=>o.parts.some(c=>c.key.includes('GridEntity'))||o.name.includes('SpacePOI'),
- 仓储:o=>o.part('Storage'),物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
+ 库存明细:null,仓储:o=>o.part('Storage'),物资:o=>o.part('Pickupable')&&!o.part('CreatureBrain'),
  研究:'Research',日程:'ScheduleManager',待生成:'WorldGenSpawner',日报:null,延时回放:null,世界设置:null,全部对象:()=>true,变更:null
 }
 function go(t){tab=t;selected.clear();query='';fieldKey='';render()}
@@ -135,7 +135,9 @@ function render(){
   return
  }
  const filter=categories[tab]
- if(typeof filter==='string'){
+ if(tab==='库存明细'){
+  rows=inventory(s).map(item=>({...item,detail:item.owner+' · '+fmt(item.fields.find(f=>f.path==='Units')?.v)}))
+ }else if(typeof filter==='string'){
   const groups=new Map()
   for(const f of globalFields(filter)){
    const match=f.path.match(/(?:techs|schedules|spawnInfos)\[(\d+)\]\.(.+)/)
@@ -187,7 +189,6 @@ function fields(row,shared){
    all.push(f)
   }
  }
- if(!shared)row.fields=all
  return all
 }
 function inspect(){
@@ -204,6 +205,7 @@ function inspect(){
   action('一键完成全部挖掘与建造',()=>complete(rows.map(r=>r.o)),'danger')
   if(n)action('完成选中工程',()=>complete(chosen.map(r=>r.o)))
  }
+ if(tab==='库存明细')aside.insertAdjacentHTML('beforeend','<p>数量采用游戏内部单位。修改库存不会检查仓储容量或配方，请避免超载。</p>')
  if(!n){aside.insertAdjacentHTML('beforeend','<p>勾选左侧记录，可同时修改多个对象的同一参数。切换分类会清空选择。</p>');return}
  const sharedParts=chosen.every(r=>r.o)?new Set(chosen[0].o.parts.map(c=>c.key).filter(k=>chosen.every(r=>r.o.part(k)))):null
  const maps=chosen.map(r=>new Map(fields(r,sharedParts).map(f=>[f.path,f])))
@@ -224,6 +226,15 @@ function inspect(){
    const box=$('#value');box.replaceChildren()
    if(!fieldKey)return
    const fs=maps.map(m=>m.get(fieldKey)),f=fs[0],same=fs.every(x=>x.v===f.v)
+   if(!same){
+    const preview=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('div')
+    summary.textContent='查看选中项原值';list.className='list'
+    for(const [i,row] of chosen.entries()){
+     const line=document.createElement('div');line.className='item'
+     line.textContent=row.name+'　'+fmt(fs[i].v);list.append(line)
+    }
+    preview.append(summary,list);box.append(preview)
+   }
    const id=fieldKey.endsWith('ElementID')||fieldKey==='element'
    const schedule=fieldKey.endsWith('.GroupId')
    const appearance=tab==='复制人'&&/^(外观|服饰)\./.test(fieldKey)
@@ -303,6 +314,23 @@ function inspect(){
    if(confirm('复制来源喷泉配置，已分析状态和其他组件保留。继续？'))commit('替换喷泉 × '+n,()=>swapGeysers(s,chosen.map(r=>r.o),s.objects[+sel.value]),true)
   })
  }
+ if(tab==='日程'){
+  const details=document.createElement('details')
+  details.innerHTML='<summary>批量排班</summary><p>勾选需要一起修改的时段，应用至选中的全部日程。</p>'
+  for(let i=0;i<24;i++)if(common.includes('blocks['+i+'].GroupId')){
+   const label=document.createElement('label'),cb=document.createElement('input')
+   label.style.display='inline-block';label.style.width='25%';cb.type='checkbox';cb.value=i
+   label.append(cb,String(i+1));details.append(label)
+  }
+  const opts=document.createElement('select')
+  for(const [k,name] of [['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygiene','洗浴']])opts.add(new Option(name,k))
+  const b=document.createElement('button');b.textContent='应用排班'
+  b.onclick=()=>{
+   const slots=[...details.querySelectorAll('input:checked')].map(el=>'blocks['+el.value+'].')
+   if(slots.length)commit('排班 '+slots.length+' 时段 × '+n,()=>patch(s,maps.flatMap(m=>slots.flatMap(k=>[[m.get(k+'GroupId'),opts.value],[m.get(k+'name'),opts.selectedOptions[0].text]]))))
+  }
+  details.append(opts,b);aside.append(details)
+ }
  if(tab==='研究')action('完成选中科技',()=>commit('完成研究 × '+n,()=>patch(s,maps.map(m=>[m.get('complete'),1]))))
  if(chosen.every(r=>r.o&&Number.isFinite(r.x))){
   action('地图定位',()=>{
@@ -328,7 +356,7 @@ function reports(){
  const data=new Map()
  for(const f of globalFields('ReportManager')){
   const m=f.path.match(/^ReportManager.dailyReports\[(\d+)\].reportEntries\[(\d+)\].(reportType|accumulate|accPositive|accNegative)$/)
-  if(!m)continue
+  if(!m||!Number.isFinite(f.v))continue
   const key=m[1]+'-'+m[2]
   if(!data.has(key))data.set(key,{day:+m[1]+1})
   data.get(key)[m[3]]=f.v
