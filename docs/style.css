@@ -108,3 +108,5 @@ aside h3:first-child{background:#883960;margin:-16px -16px 14px;padding:10px 16p
 .mapping #closeEdit{position:absolute;right:8px;top:3px;padding:4px 9px;font-size:12px}
 @media(max-width:1080px){.mapping #layers{top:56px}.mapping #desk aside.panel{top:102px}.mapping #summary{display:none}.mapping header{justify-content:space-between}}
 @media(max-width:520px){.mapping #layers{flex-wrap:nowrap;overflow:auto;justify-content:flex-start}.mapping #layers:has(details[open]){flex-wrap:wrap}.mapping #desk aside.panel{bottom:88px;top:110px}.mapping strong{display:none}}
+.mapping #desk:has(#viewport) main{padding:0}
+.mapping #layers:has(details[open]) output:not(:empty){display:block;flex-basis:100%;padding:2px 8px}

@@ -19,6 +19,12 @@ export async function fixture(){
   view.setFloat32(p+4,295,true);view.setFloat32(p+8,rock?900:water?950:1.8,true)
  }
  const crew=[1,2,3].map(x=>obj(x,[part('MinionIdentity',str('Demo'+x)),part('MinionModifiers',join([i(1),str('Stress'),i(4),f(x*10)]))]))
- const body=join([str('world'),str('Klei.SaveFileRoot'),i(32),i(24),i(0),i(0),block(sim),txt('KSAV'),i(7),i(39),i(3),group('Tile',[10,11,12].map(x=>obj(x,[part('BuildingComplete',f(12))]))),group('Minion',crew),group('DigPlacer',[obj(8,[])])])
- return join([i(123),i(txt(info).length),i(1),i(1),txt(info),i(1),str('MinionIdentity'),i(1),i(0),str('name'),new Uint8Array([12]),await transform(body,true)])
+ const template=(name,fields)=>join([str(name),i(fields.length),i(0),...fields.flatMap(([key,type])=>[str(key),new Uint8Array([type])])])
+ const storage=template('Storage',[['a',3],['b',3],['capacity',10],['mode',6]])
+ const primary=template('PrimaryElement',[['ElementID',6],['_Temperature',10],['a',6],['b',6],['diseaseCount',6],['Units',10]])
+ const bins=[5,6].map(x=>obj(x,[part('Storage',join([new Uint8Array(10),i(1),str('Dirt'),obj(x,[
+  part('KPrefabID',join([i(x),i(0),i(0)])),part('Pickupable',i(0)),part('PrimaryElement',join([i(0),f(295),i(0),i(0),i(0),f(x)]))
+ ])]))]))
+ const body=join([str('world'),str('Klei.SaveFileRoot'),i(32),i(24),i(0),i(0),block(sim),txt('KSAV'),i(7),i(39),i(4),group('StorageLocker',bins),group('Tile',[10,11,12].map(x=>obj(x,[part('BuildingComplete',f(12))]))),group('Minion',crew),group('DigPlacer',[obj(8,[])])])
+ return join([i(123),i(txt(info).length),i(1),i(1),txt(info),i(3),storage,primary,str('MinionIdentity'),i(1),i(0),str('name'),new Uint8Array([12]),await transform(body,true)])
 }

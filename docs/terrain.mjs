@@ -113,10 +113,28 @@ export function landscape(s,state){
  return (ctx,l,r,t,b,z)=>{
   const key=['气体','液体','岩层'].map(k=>+state.enabled.has(k)).join('')
   if(key!==signature){cache.clear();cells.length=0;signature=key}
-  if(z<2)return
+  if(z<2){
+   // Full-world preview keeps the same material colours without allocating detail chunks.
+   if(!cache.has('world')){
+    const preview=document.createElement('canvas')
+    preview.width=s.w;preview.height=s.h
+    const d=preview.getContext('2d'),image=d.createImageData(s.w,s.h)
+    for(let j=0;j<s.h;j++)for(let i=0;i<s.w;i++){
+     const {rgb,kind}=sample(i,j),offset=(j*s.w+i)*4
+     const tone=kind===3?.8+field(i*.45,j*.45)*.38:1
+     for(let channel=0;channel<3;channel++)image.data[offset+channel]=rgb[channel]*tone
+     image.data[offset+3]=255
+    }
+    d.putImageData(image,0,0);cache.set('world',preview)
+   }
+   ctx.drawImage(cache.get('world'),0,0)
+   return
+  }
+  ctx.save();ctx.beginPath();ctx.rect(0,0,s.w,s.h);ctx.clip()
   const scale=z<5?3:z<12?7:z<24?14:24
   for(let y=Math.floor(t/tw);y<Math.ceil(b/tw);y++)for(let x=Math.floor(l/tw);x<Math.ceil(r/tw);x++){
    ctx.drawImage(chunk(x,y,scale),scale,scale,tw*scale,tw*scale,x*tw,y*tw,tw+.01,tw+.01)
   }
+  ctx.restore()
  }
 }

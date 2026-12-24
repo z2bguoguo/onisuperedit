@@ -344,6 +344,10 @@ StrongImmuneSystem 免疫力强
 Banshee 尖叫
 CantCook 无法烹饪
 DecorUp 装饰要求提高
+Worktime 工作
+Sleep 就寝
+Hygene 洗浴
+expansion1::clusters/VanillaSandstoneCluster 类地星群
 InteriorDecorator 室内装饰师
 Sucrose 蔗糖
 PropGravitasCeilingRobot 遗迹天花板机器人

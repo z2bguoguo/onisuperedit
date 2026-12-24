@@ -14,7 +14,7 @@ const $=q=>document.querySelector(q),main=$('main')
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const fmt=v=>typeof v==='number'?+v.toFixed(4):v
 const names={MinionIdentity:'身份',MinionResume:'技能',PrimaryElement:'主体元素',Prioritizable:'任务优先级',masterPrioritySetting:'优先级设置',Geyser:'喷泉',configuration:'参数',rateRoll:'产量系数',yearPercentRoll:'活跃占比系数',yearLengthRoll:'活跃周期系数',iterationPercentRoll:'喷发占比系数',iterationLengthRoll:'喷发周期系数',serializedTimeShift:'时间偏移',name:'名称',gender:'性别',voiceIdx:'声线编号',arrivalTime:'到达时间',techId:'科技编号',alarmActivated:'闹钟',location_x:'横坐标',location_y:'纵坐标',temperature:'温度 K',units:'数量',element:'元素',id:'类型编号',BuildingHP:'建筑耐久',hitPoints:'耐久值',BuildingComplete:'完工信息',creationTime:'建造时间',m_location:'星图位置',q:'轴坐标 Q',r:'轴坐标 R',HitPoints:'生命值',Stress:'压力',Stamina:'体力',Calories:'卡路里（千卡 × 1000）',Bladder:'膀胱',Breath:'呼吸',ImmuneLevel:'免疫',Temperature:'体温 K',Toxicity:'毒性',RadiationBalance:'辐射',Decor:'装饰',Maturity:'成熟度',Age:'年龄',Wildness:'野性',Fertility:'繁殖',Digging:'挖掘',Construction:'建造',Athletics:'运动',Learning:'学习',Strength:'力量',Cooking:'烹饪',Ranching:'畜牧',Botanist:'农业',Machinery:'机械',Medicine:'医疗',Creativity:'创作',Kindness:'关怀',Immunity:'免疫',level:'等级',experience:'经验',totalExperienceGained:'技能总经验',ElementID:'元素',_Temperature:'温度 K',Units:'数量',diseaseCount:'病菌数',priority_value:'优先级',complete:'已研究',GroupId:'日程类型',scaledRate:'喷发速率',scaledIterationLength:'喷发周期',scaledIterationPercent:'喷发占比',scaledYearLength:'活跃周期',scaledYearPercent:'活跃占比'}
-const label=k=>k.split('.').map(x=>names[x]||displayName(x)).join(' · ')
+const label=k=>k.split('.').map(x=>x.replace(/^blocks\[(\d+)\]$/,(_,n)=>'时段 '+(+n+1))).map(x=>names[x]||displayName(x)).join(' · ')
 $('#preview').innerHTML=['ManualGenerator','ResearchCenter','LiquidPump','Electrolyzer','StorageLocker'].map(icon).join('')
 let s,tab='地图',history=[],cursor=0,selected=new Set(),query='',timer,busy=false,rows=[],fieldKey='',mapState={}
 function toast(msg,delay=4500){
@@ -289,7 +289,7 @@ function inspect(){
    }else{input.type=f.t===12?'text':'number';input.step='any'}
    if(same)input.value=f.v
    const title=document.createElement('label')
-   title.textContent='当前值 · '+(same?fmt(f.v):'多种值，输入后统一修改')
+   title.textContent='当前值 · '+(same?(input.tagName==='SELECT'&&input.value!==''?input.selectedOptions[0].text:fmt(f.v)):'多种值，输入后统一修改')
    title.append(input);box.append(title)
    const btn=document.createElement('button');btn.className='primary';btn.textContent='应用到 '+n+' 项'
    btn.onclick=()=>{
@@ -303,7 +303,7 @@ function inspect(){
       if(/(Percent|Roll)$/.test(fieldKey))check(+value>=0&&+value<=1,'比例为 0–1')
       if(/(Temperature|Units|Calories|diseaseCount)$/.test(fieldKey))check(+value>=0,'不能为负数')
       const edits=fs.map(f=>[f,value])
-      if(schedule)for(const m of maps)edits.push([m.get(fieldKey.replace(/GroupId$/,'name')),input.selectedOptions[0].text])
+      if(schedule)for(const m of maps)edits.push([m.get(fieldKey.replace(/GroupId$/,'name')),blocks.get(input.value)])
       return patch(s,edits)
      })
     }
@@ -367,11 +367,11 @@ function inspect(){
    label.append(cb,String(i+1));details.append(label)
   }
   const opts=document.createElement('select')
-  for(const [k,name] of blocks)opts.add(new Option(name,k))
+  for(const [k,name] of blocks)opts.add(new Option(displayName(name),k))
   const b=document.createElement('button');b.textContent='应用排班'
   b.onclick=()=>{
    const slots=[...details.querySelectorAll('input:checked')].map(el=>'blocks['+el.value+'].')
-   if(slots.length)commit('排班 '+slots.length+' 时段 × '+n,()=>patch(s,maps.flatMap(m=>slots.flatMap(k=>[[m.get(k+'GroupId'),opts.value],[m.get(k+'name'),opts.selectedOptions[0].text]]))))
+   if(slots.length)commit('排班 '+slots.length+' 时段 × '+n,()=>patch(s,maps.flatMap(m=>slots.flatMap(k=>[[m.get(k+'GroupId'),opts.value],[m.get(k+'name'),blocks.get(opts.value)]]))))
   }
   details.append(opts,b);aside.append(details)
  }
