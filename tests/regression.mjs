@@ -105,3 +105,23 @@ if(process.argv[2]){
  await migrated.save.bytes()
  console.log({worlds:w.length,stars:sky.length,generated:6,transferred:migrated.cells})
 }
+if(process.argv[2]){
+ const {maskFor,classify,phase}=await import('../docs/layers.mjs')
+ const at=new Map()
+ for(const o of s.objects){
+  if(o.x<0||o.y<0||o.x>=s.w||o.y>=s.h)continue
+  const i=s.at(o);if(!at.has(i))at.set(i,[])
+  at.get(i).push(o)
+ }
+ let n=0
+ for(const o of s.objects.filter(o=>o.part('KAnimGraphTileVisualizer'))){
+  const field=s.fields(o.part('KAnimGraphTileVisualizer')).find(f=>f.path.endsWith('_connections'))
+  if(!field)continue
+  assert.equal(maskFor(s,o,s.at(o),at),field.v&15);n++
+ }
+ assert.ok(n>500)
+ assert.equal(phase(1836671383),'液体')
+ assert.equal(phase(-1528777920),'气体')
+ for(const [k,v] of Object.entries({Wire:'电力',LiquidConduit:'水管',LogicWire:'自动化',Tile:'砖块',GasConduit:'气管'}))assert.equal(classify(s.objects.find(o=>o.name===k)),v)
+ console.log({connectionMasks:n})
+}

@@ -1,3 +1,4 @@
+import {layerPanel,phase} from './layers.mjs'
 import {detailLayer,title,icon} from './visual.mjs'
 import {finish,task} from './core.mjs'
 import {mapTools} from './tools.mjs'
@@ -14,10 +15,9 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button></div>
  <div id="viewport"><canvas id="map"></canvas></div>
  <div id="hotbar"></div><p id="hover">滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
- <div class="row"><label><input id="markers" type="checkbox" checked> <span style="color:#ffc360">工程</span> / <span style="color:#ff87ae">复制人</span> / <span style="color:#63fbd2">喷泉</span></label>
- <button id="png">导出 PNG</button></div></section>
+ <div class="row"><button id="png">导出 PNG</button></div></section>
  <aside class="panel"><h3 id="count"></h3><div id="picked"></div>
- <div class="row"><button id="clear">清空</button><button id="invert">反选</button><button id="objects">查看范围内对象</button></div>
+ <div class="row"><button id="clear">清空</button><button id="invert">反选</button><button id="objects">查看可见对象</button></div>
  <label><input type="checkbox" id="append"> 保留上次选区</label>
  <hr><h3>编辑地形</h3><div class="muted">留空的字段保持原值。真空会清除温度、质量和病菌。</div>
  <label>替换元素<select id="element"><option value="">保持不变</option></select></label>
@@ -39,12 +39,14 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   const i=s.at(o);if(!at.has(i))at.set(i,[]);at.get(i).push(o)
  }
  const name=id=>cn[elements[id]]||elements[id]||'#'+id
- const redraw=detailLayer({s,state,box,at,cells,mode:layer,markers:$('#markers')})
+ const shown=layerPanel(main,state,()=>{layer.value='元素';base()})
+ const visibleAt=i=>(at.get(i)||[]).filter(shown)
+ const redraw=detailLayer({s,state,box,at,cells,mode:layer,shown})
  const complete=document.createElement('button')
  complete.textContent='完成选区工程'
  $('#objects').after(complete)
  complete.onclick=()=>{
-  const jobs=[...cells].flatMap(i=>at.get(i)||[]).filter(task)
+  const jobs=[...cells].flatMap(visibleAt).filter(task)
   if(!jobs.length)return toast('选区内没有待完成的挖掘或建造')
   if(confirm('完成选中的 '+jobs.length+' 项工程。挖掘无掉落，建造消耗已送达材料，缺料自动补齐。请用副本试载。'))commit('选区完工 × '+jobs.length,()=>finish(s,jobs),true)
  }
@@ -86,6 +88,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
    ids.add(id)
    if(!cache.has(id))cache.set(id,palette[elements[id]]||'hsl('+Math.abs(id%360)+' 29% 46%)')
    let color=cache.get(id)
+   if(mode==='元素'&&!state.enabled.has(phase(id)))color='#141420'
    if(mode==='温度')color='hsl('+Math.max(0,Math.min(240,210-(temp-260)*2))+' 74% 52%)'
    if(mode==='质量'||mode==='病菌')color='hsl('+(mode==='质量'?186:320)+' 64% '+(6+Math.log10(1+(mode==='质量'?mass:germs))*14)+'%)'
    if(mode==='可见度'&&visible)color='hsl(173 55% '+s.b[visible[0]+i]/3+'%)'
@@ -96,17 +99,13 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
    ctx.fillStyle='hsla('+z.zone.v*137+' 55% 54% / 80%)'
    ctx.strokeStyle='#172536';const path=poly(z);ctx.fill(path);ctx.stroke(path)
   }
-  if($('#markers').checked)for(const [i,items] of at){
-   const c=items.some(o=>o.part('MinionIdentity'))?'#ff87ae':items.some(o=>o.part('Geyser'))?'#63fbd2':items.some(o=>o.name==='DigPlacer'||o.part('Constructable'))?'#ffc360':''
-   if(c){ctx.fillStyle=c;ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)}
-  }
   state.image=ctx.getImageData(0,0,w,h)
   draw()
  }
  function draw(){
   redraw()
   ctx.putImageData(state.image,0,0);ctx.fillStyle='#95ffe5a0'
-  for(const i of cells)ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  if(layer.value!=='元素')for(const i of cells)ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
   const picked=$('#picked')
   picked.replaceChildren()
   if(cells.size===1){
@@ -115,7 +114,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
    label.innerHTML=icon(elements[c.id]||'')
    label.append(document.createTextNode(name(c.id)+' · '+c.mass.toFixed(2)+' kg · '+(c.temp-273.15).toFixed(1)+' °C'))
    picked.append(label)
-   for(const o of at.get(i)||[]){
+   for(const o of visibleAt(i)){
     const b=document.createElement('button')
     b.innerHTML=icon(o.name);b.append(document.createTextNode(title(o.name)))
     b.onclick=()=>locate([o]);picked.append(b)
@@ -177,7 +176,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   if(drag?.pan){state.x=e.clientX-drag.x;state.y=e.clientY-drag.y;transform();return}
   if(!valid(x,y))return
   const i=y*w+x,c=s.cell(i)
-  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+(at.get(i)||[]).map(o=>title(o.name)).join(' / ')
+  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+visibleAt(i).map(o=>title(o.name)).join(' / ')
   if(layer.value==='生物群系'){
    const z=zones.find(t=>ctx.isPointInPath(poly(t),x+.5,h-y-.5))
    if(z)$('#hover').textContent+='　区域 '+z.zone.v+' / 群系 '+z.index.v
@@ -190,7 +189,7 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
  $('#clear').onclick=()=>{cells.clear();draw()}
  $('#invert').onclick=()=>{for(let i=0;i<w*h;i++)cells.has(i)?cells.delete(i):cells.add(i);draw()}
  $('#objects').onclick=()=>{
-  const items=[...cells].flatMap(i=>at.get(i)||[])
+  const items=[...cells].flatMap(visibleAt)
   if(items.length)locate(items);else toast('选区内没有对象中心点')
  }
  $('#png').onclick=()=>{
@@ -198,10 +197,10 @@ export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate
   out.width=box.clientWidth;out.height=box.clientHeight
   d.imageSmoothingEnabled=false
   d.drawImage(canvas,state.x,state.y,w*state.z,h*state.z)
-  d.drawImage($('#detail'),0,0)
+  d.drawImage($('#detail'),0,0,out.width,out.height)
   const a=document.createElement('a');a.download='map.png';a.href=out.toDataURL();a.click()
  }
- layer.onchange=$('#markers').onchange=base;tool.onchange=()=>state.tool=tool.value
+ layer.onchange=base;tool.onchange=()=>state.tool=tool.value
  function apply(options,target=cells){
   if(!target.size)return toast('请先选择地形')
   if(!Object.keys(options).length)return toast('请先指定字段')

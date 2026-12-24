@@ -143,74 +143,146 @@ export function grouped(list,rows,selected,esc,inspect,locate){
   list.append(panel)
  }
 }
-const images=new Map()
-export function detailLayer({s,state,box,cells,at,mode,markers}){
- const canvas=document.createElement('canvas')
- canvas.id='detail';box.append(canvas)
- const ctx=canvas.getContext('2d')
- let pending=false
- const update=()=>{if(!pending){pending=true;requestAnimationFrame(render)}}
- function picture(name){
-  const key=root(name),url=icons[key]
-  if(typeof url!=='string')return
-  if(!images.has(key)){
-   const img=new Image();images.set(key,img);img.src=url
+import {art} from './world-art.mjs'
+import {classify,maskFor,networks,phase,portLayer} from './layers.mjs'
+const images=new Map(),patterns=new Map()
+const colors={'水管':'#4dbaff','电力':'#ffd250','气管':'#ed8f58','运输':'#92e8ac','自动化':'#ed77c6'}
+// Seamless eight-cell material swatches, sampled in world space rather than per icon.
+function swatch(id){
+ if(patterns.has(id))return patterns.get(id)
+ const tile=document.createElement('canvas');tile.width=tile.height=192
+ const c=tile.getContext('2d')
+ let seed=id|0
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
+ const strata=/Rock|Sand|Granite|Dirt|Ice/.test(elements[id])
+ for(let k=0;k<290;k++){
+  const x=rnd()*192,y=rnd()*192,r=1+rnd()*8
+  c.fillStyle=rnd()<.48?'#fff6d520':'#1a0f3136'
+  for(const dx of [-192,0,192])for(const dy of [-192,0,192]){
+   if(x+dx<-20||x+dx>212||y+dy<-20||y+dy>212)continue
+   c.beginPath()
+   for(let j=0;j<6;j++){
+    const a=j*Math.PI/3
+    c.lineTo(x+dx+Math.cos(a)*r*(strata?1.7:1),y+dy+Math.sin(a)*r*.75-Math.cos(a)*r*.35)
+   }
+   c.fill()
   }
-  const img=images.get(key)
+ }
+ patterns.set(id,tile);return tile
+}
+export function detailLayer({s,state,box,cells,at,mode,shown}){
+ const canvas=document.createElement('canvas');canvas.id='detail';box.append(canvas)
+ const ctx=canvas.getContext('2d'),objects=[]
+ let pending=false
+ function update(){if(!pending){pending=true;requestAnimationFrame(render)}}
+ function picture(url){
+  if(typeof url!=='string')return
+  if(!images.has(url)){
+   const img=new Image();images.set(url,img);img.src=url
+  }
+  const img=images.get(url)
   if(img.naturalWidth)return img
-  img.onload=update
+  if(!img.complete)img.onload=update
+ }
+ for(const [i,items] of at)for(const o of items){
+  const k=root(o.name),kind=classify(o)
+  if(!kind)continue
+  const mask=maskFor(s,o,i,at),plan=k!==o.name||k==='DigPlacer'
+  const rotation=s.fields(o.part('Rotatable')).find(f=>/orientation/i.test(f.path))?.v||0
+  const order=plan?9:kind==='砖块'?0:networks.includes(kind)?3:kind==='建筑'?1:2
+  objects.push({i,o,k,kind,mask,plan,rotation,order})
+ }
+ objects.sort((a,b)=>a.order-b.order)
+ function terrain(left,right,top,bottom,z){
+  if(z<3)return
+  const edge=(a,j,b,k,color,width)=>{
+   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a,j);ctx.lineTo(b,k);ctx.stroke()
+  }
+  for(let j=top;j<bottom;j++)for(let a=left;a<right;a++){
+   const i=(s.h-1-j)*s.w+a,c=s.cell(i),kind=phase(c.id)
+   if(!state.enabled.has(kind)||c.mass<=0)continue
+   const same=n=>n>=0&&n<s.w*s.h&&s.cell(n).id===c.id
+   if(kind==='岩层'){
+    ctx.drawImage(swatch(c.id),a%8*24,j%8*24,24,24,a,j,1.005,1.005)
+    if(!same(i+s.w))edge(a,j+.07,a+1,j+.07,'#ffe6b97a',.14)
+    if(!same(i-s.w))edge(a,j+.91,a+1,j+.91,'#150f267d',.18)
+    if(!a||!same(i-1))edge(a+.045,j,a+.045,j+1,'#fff0c934',.09)
+    if(a===s.w-1||!same(i+1))edge(a+.94,j,a+.94,j+1,'#17162868',.12)
+   }else if(kind==='液体'){
+    if(!same(i+s.w)){
+     const max=art.phases[elements[c.id]]?.[1]||1000
+     const depth=Math.min(.93,Math.max(0,1-c.mass/max))
+     ctx.fillStyle='#171d2b';ctx.fillRect(a,j,1.01,depth)
+     edge(a,j+depth+.025,a+1,j+depth+.025,'#bbf5ffd6',.065)
+    }
+    if((i*17)%13===0)edge(a+.18,j+.82,a+.65,j+.82,'#c4ecff55',.045)
+   }
+  }
  }
  function render(){
   pending=false
   if(!box.isConnected)return
-  const {z,x,y}=state,w=box.clientWidth,h=box.clientHeight
-  canvas.width=w;canvas.height=h
+  const {z,x,y,solo}=state,w=box.clientWidth,h=box.clientHeight
+  const ratio=Math.min(2,window.devicePixelRatio||1)
+  canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.width=w*ratio;canvas.height=h*ratio
   if(mode.value!=='元素')return
-  ctx.translate(x,y);ctx.scale(z,z)
-  const left=Math.max(0,Math.floor(-x/z)),right=Math.min(s.w,Math.ceil((w-x)/z))
-  const top=Math.max(0,Math.floor(-y/z)),bottom=Math.min(s.h,Math.ceil((h-y)/z))
-  if(z>=3){
-   for(let j=top;j<bottom;j++)for(let a=left;a<right;a++){
-    const i=(s.h-1-j)*s.w+a,c=s.cell(i),key=elements[c.id]
-    if(c.mass<=0||cells.has(i))continue
-    const seed=(Math.imul(i,2654435761)>>>20)/4096
-    const gas=c.mass<10
-    ctx.fillStyle=seed>.48?'#ffffff14':'#0000001d'
-    ctx.fillRect(a,j,1,1)
-    if(!gas){
-     const img=picture(key||'')
-     if(img){ctx.globalAlpha=.42;ctx.drawImage(img,a,j,1,1);ctx.globalAlpha=1}
-     ctx.fillStyle='#20192888';ctx.fillRect(a+.1+seed*.6,j+.15,.15,.1)
-     if(j>0&&s.cell(i+s.w).id!==c.id){
-      ctx.fillStyle='#ffe4bb99';ctx.fillRect(a,j,1,.12)
-     }
-    }
-   }
-  }
-  const orders=[]
-  for(const [i,items] of at){
+  ctx.scale(ratio,ratio);ctx.translate(x,y);ctx.scale(z,z)
+  const l=Math.max(0,Math.floor(-x/z)),r=Math.min(s.w,Math.ceil((w-x)/z))
+  const t=Math.max(0,Math.floor(-y/z)),b=Math.min(s.h,Math.ceil((h-y)/z))
+  terrain(l,r,t,b,z)
+  const ports=[],orders=[],overlay=networks.includes(solo)
+  for(const {i,o,k,kind,plan,order,mask,rotation} of objects){
    const a=i%s.w,j=s.h-1-Math.floor(i/s.w)
-   if(a<left-10||a>right+10||j<top-10||j>bottom+10)continue
-   for(const o of items){
-    const k=root(o.name),plan=k!==o.name||k==='DigPlacer'
-    if(plan&&markers.checked)orders.push([a,j,k])
-    if(!plan&&!o.part('BuildingComplete')&&!o.part('Geyser')&&!o.part('CreatureBrain')&&!o.part('Growing')&&!o.part('Uprootable')&&!o.part('MinionIdentity'))continue
-    if(plan&&!markers.checked)continue
-    const [bw,bh]=sizes[k]||[1,1],dx=a-Math.floor((bw-1)/2),dy=j+1-bh
-    const img=picture(k)
-    ctx.globalAlpha=plan?.58:1
-    if(img)ctx.drawImage(img,dx,dy,bw,bh)
-    else if(k==='Ladder'){
-     ctx.fillStyle='#d69a52';for(const t of [.1,.75])ctx.fillRect(a+t,j,.15,1)
-     ctx.fillRect(a+.1,j+.45,.8,.16)
-    }else if(k.includes('Tile')){
-     ctx.fillStyle='#473e4b';ctx.fillRect(a,j,1,1);ctx.fillStyle='#be9980';ctx.fillRect(a+.05,j+.05,.9,.8)
-    }else if(o.part('MinionIdentity')){
-     ctx.fillStyle='#ffbc63';ctx.fillRect(a+.12,j-.6,.76,1.5)
-    }
-    ctx.globalAlpha=1
+   if(a<l-16||a>r+16||j<t-16||j>b+16)continue
+   const visible=shown(o),background=(overlay||solo==='工程')&&!plan&&order<2
+   if(!visible&&!background)continue
+   if(plan)orders.push([a,j,k])
+   if(k==='DigPlacer')continue
+   const [bw,bh]=sizes[k]||[1,1],dx=-Math.floor((bw-1)/2),dy=1-bh
+   ctx.save();ctx.translate(a+.5,j+.5)
+   if(rotation>=1&&rotation<=3)ctx.rotate(rotation*Math.PI/2)
+   if(rotation===4)ctx.scale(-1,1)
+   if(rotation===5)ctx.scale(1,-1)
+   ctx.translate(-.5,-.5)
+   if(overlay&&visible)for(const p of art.ports[k]||[]){
+    if(portLayer(p.type)!==solo||!p.offset)continue
+    const pos=ctx.getTransform().transformPoint({x:.5+p.offset.x,y:.5-p.offset.y})
+    ports.push([pos.x,pos.y,[1,3,5,7,9,14].includes(p.type)])
    }
+   ctx.globalAlpha=!visible?.22:plan?.58:1
+   const tile=art.tiles[k]
+   function place(url,rect){
+    const img=picture(url)
+    if(!img)return
+    if(rect)ctx.drawImage(img,dx+rect.x,1-rect.y-rect.h,rect.w,rect.h)
+    else ctx.drawImage(img,dx,dy,bw,bh)
+   }
+   if(tile){
+    const img=picture(tile.urls[mask])
+    if(img)ctx.drawImage(img,(1-tile.x)/2,(1-tile.y)/2,tile.x,tile.y)
+   }else if(art.parts[k]){
+    for(const part of art.parts[k])if(!(mask&({left:1,right:2,up:4,down:8}[part.hideWhenConnected]||0)))place(part.url,part.rect)
+   }else if(kind==='砖块'){
+    ctx.fillStyle='#605463';ctx.fillRect(0,0,1,1);ctx.fillStyle='#c59f80';ctx.fillRect(.04,.04,.92,.85)
+   }else if(kind==='复制人'){
+    ctx.fillStyle='#ffc872';ctx.beginPath();ctx.arc(.5,-.25,.42,0,Math.PI*2);ctx.fill();ctx.fillRect(.2,.16,.6,.82)
+   }else place(icons[k],art.rects[k])
+   if(overlay&&kind===solo&&tile){
+    ctx.strokeStyle=colors[solo];ctx.lineWidth=.125;ctx.lineCap='round'
+    ctx.beginPath()
+    for(const [bit,x1,y1] of [[1,0,.5],[2,1,.5],[4,.5,0],[8,.5,1]])if(mask&bit){ctx.moveTo(.5,.5);ctx.lineTo(x1,y1)}
+    ctx.stroke();ctx.fillStyle=colors[solo];ctx.fillRect(.4,.4,.2,.2)
+   }
+   ctx.restore()
   }
+  ctx.save();ctx.resetTransform()
+  for(const [px,py,out] of ports){
+   const size=Math.max(3,Math.min(16,z*.32))*ratio
+   ctx.fillStyle=out?'#70f79a':'#fff';ctx.strokeStyle='#1d1730';ctx.lineWidth=ratio
+   ctx.beginPath();ctx.arc(px,py,size,0,Math.PI*2);ctx.fill();ctx.stroke()
+   ctx.fillStyle='#161029';ctx.font='bold '+size*1.6+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(out?'↑':'↓',px,py)
+  }
+  ctx.restore()
   for(const [a,j,k] of orders){
    ctx.strokeStyle=k==='DigPlacer'?'#ffe69a':'#9bdbff';ctx.lineWidth=.09
    ctx.strokeRect(a+.06,j+.06,.88,.88)

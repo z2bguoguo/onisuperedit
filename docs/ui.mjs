@@ -183,7 +183,7 @@ function drawList(){
  if(['建筑','工程','植物','动物','物资','仓储'].includes(tab)){
   list.onchange=null
   grouped(list,filtered(),selected,esc,inspect,r=>{
-   mapState={cells:new Set([s.at(r.o)]),focus:true};go('地图')
+   mapState={cells:new Set([s.at(r.o)]),focus:true,solo:'全部'};go('地图')
   })
   list.scrollTop=scroll;inspect();return
  }
@@ -363,7 +363,7 @@ function inspect(){
   action('地图定位',()=>{
    const cells=new Set()
    for(const r of chosen)if(r.x>=0&&r.y>=0&&r.x<s.w&&r.y<s.h)cells.add(s.at(r.o))
-   mapState={cells,focus:true};go('地图')
+   mapState={cells,focus:true,solo:'全部'};go('地图')
   })
  }
  if(chosen.every(r=>r.o&&!['SaveGame','Asteroid','Headquarters'].includes(r.o.name))){

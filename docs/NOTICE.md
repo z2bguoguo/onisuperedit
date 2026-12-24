@@ -12,3 +12,5 @@
 GitHub Actions 从 [Blueprint Not Included 固定版本](https://github.com/blueprintnotincluded/blueprintnotincluded/tree/fb5fe81985cd669511a01a1f7343810663b0b325/frontend/src/assets) 的 ui_image 目录读取游戏 PNG 图标，并从 database/database-2024.json 读取建筑占地。上游项目 Copyright (c) 2021 simonlourson，见 [MIT 许可](LICENSE-bpni.txt)。
 
 游戏原画、角色、图标和标识权利归 Klei Entertainment。游戏素材依据 [Klei Player Creation Guidelines](https://support.klei.com/hc/en-us/articles/360029880791-Player-Creation-Guidelines) 用于免费的非官方社区工具，不属于项目 MIT 授权范围。不得由项目代码许可推断游戏素材可商用或独立再分发。
+
+地图渲染使用同一固定版本的 connection_sprites、icon_parts、建筑占地、连接比例、接口偏移和元素物态数据。连接贴图按左、右、上、下四个方向组合。天然地形使用本项目绘制的连续纹理，不包含从 onimaxxing 提取的素材。

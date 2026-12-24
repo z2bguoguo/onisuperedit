@@ -22,6 +22,12 @@
 | 星图与迁移 | 查看六角星图、增加已有类型的目的地、在两个存档之间移植地形 |
 | 文件 | SAV 和 ZIP 导入导出、撤销、重做、变更记录、分享副本 |
 
+## 地图图层
+
+常规视图隐藏管线。选择电力、水管、气管、自动化或运输查看单独的网络，白色表示输入、绿色表示输出。工程视图突出待建和待挖位置。打开“图层”可以组合显示地形、砖块、建筑、管线、动植物、复制人、喷泉和工程。对象选择仅作用于可见对象，地形编辑始终作用于选区内的模拟网格。
+
+地图按存档中的连接方向选择对应的砖块或管线贴图。没有连接字段的对象按同类邻居判断。天然矿层使用程序绘制的连续材质。接口位置根据建筑数据和朝向计算，不模拟网络流量。
+
 ## 使用
 
 1. 打开编辑器，选择或拖入存档。Windows 默认存档目录为 `%USERPROFILE%\Documents\Klei\OxygenNotIncluded` 下的 `save_files` 和 `cloud_save_files`。
@@ -61,7 +67,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/blueprintnotincluded/blueprintnotincluded.git upstream
-git -C upstream sparse-checkout set frontend/src/assets/ui_image frontend/src/assets/database
+git -C upstream sparse-checkout set frontend/src/assets/ui_image frontend/src/assets/connection_sprites frontend/src/assets/icon_parts frontend/src/assets/database
 git -C upstream checkout fb5fe81985cd669511a01a1f7343810663b0b325
 node scripts/assets.mjs upstream/frontend/src/assets
 node tests/regression.mjs

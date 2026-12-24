@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 const server=createServer(async(req,res)=>{
  const name=req.url.slice(1)||'index.html'
  try{
-  if(!/^(?:icons\/[a-zA-Z0-9_-]+\.png|[a-z]+\.(mjs|css|html))$/.test(name))throw Error()
+  if(!/^(?:icons\/[a-zA-Z0-9_-]+\.png|[a-z-]+\.(mjs|css|html))$/.test(name))throw Error()
   const data=await readFile('docs/'+name)
   res.setHeader('Content-Type',name.endsWith('.png')?'image/png':name.endsWith('.mjs')?'text/javascript':name.endsWith('.css')?'text/css':'text/html')
   res.end(data)
@@ -22,6 +22,18 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port)
  await page.setInputFiles('#file',{name:'demo.sav',mimeType:'application/octet-stream',buffer:Buffer.from(await fixture())})
  await page.waitForSelector('#map')
+ const layers=page.locator('#layers')
+ await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('/connection_sprites_Tile_3.png')))
+ for(const name of ['水管','电力','气管','自动化','运输','工程','全部','常规']){
+  await layers.locator('[data-solo="'+name+'"]').click()
+  await layers.locator('[data-solo="'+name+'"].active').waitFor()
+ }
+ await layers.locator('summary').click()
+ const wire=layers.locator('details button').filter({hasText:'电力'})
+ await wire.click()
+ assert.equal(await wire.getAttribute('aria-pressed'),'true')
+ await layers.locator('summary').click()
+ await layers.locator('[data-solo="常规"]').click()
  await page.locator('#map').click()
  await page.fill('#mass','12')
  await page.click('#apply')
