@@ -1,0 +1,151 @@
+const palette={Vacuum:'#101827',Oxygen:'#4e96b2',Water:'#2584da',DirtyWater:'#788745',ContaminatedOxygen:'#849957',CarbonDioxide:'#454964',Hydrogen:'#c16199',ChlorineGas:'#a8c65c',Dirt:'#885947',SandStone:'#c79770',Sand:'#debc7c',IgneousRock:'#84586b',Granite:'#705675',Obsidian:'#523969',Unobtanium:'#27263d',Ice:'#a1e1ef',SlimeMold:'#739547',Algae:'#536e43',Cuprite:'#d67852',GoldAmalgam:'#e2bd57',CrudeOil:'#453044',Magma:'#ff673e',Katairite:'#43435c',SedimentaryRock:'#9c7d60'}
+const cn={Vacuum:'真空',Oxygen:'氧气',Water:'水',DirtyWater:'污染水',ContaminatedOxygen:'污染氧',Hydrogen:'氢气',CarbonDioxide:'二氧化碳',ChlorineGas:'氯气',SandStone:'砂岩',Sand:'沙子',Ice:'冰',Dirt:'泥土',Granite:'花岗岩',IgneousRock:'火成岩',Unobtanium:'中子物质',Algae:'藻类',Cuprite:'铜矿',CrudeOil:'原油',Magma:'岩浆'}
+export function mapEditor({s,main,commit,check,paint,elements,toast,state,locate}){
+ const $=q=>main.querySelector(q),{w,h}=s
+ const cells=state.cells??=new Set()
+ main.innerHTML=`<div class="grid"><section class="panel"><div class="row">
+ <select id="mode"><option>元素</option><option>温度</option><option>质量</option><option>病菌</option><option>可见度</option><option>损伤</option></select>
+ <select id="tool"><option>框选</option><option>画笔</option><option>连通区域</option><option>全图同元素</option><option>平移</option></select>
+ <select id="size"><option value="0">1 × 1</option><option value="1">3 × 3</option><option value="2">5 × 5</option><option value="5">11 × 11</option></select>
+ <button id="fit">适配</button><button id="minus">−</button><button id="plus">＋</button></div>
+ <div id="viewport"><canvas id="map"></canvas></div>
+ <p id="hover">滚轮缩放 · 右键拖动 · Shift 追加 · Alt 减选</p>
+ <div class="row"><label><input id="markers" type="checkbox" checked> <span style="color:#ffc360">工程</span> / <span style="color:#ff87ae">复制人</span> / <span style="color:#63fbd2">喷泉</span></label>
+ <button id="png">导出 PNG</button></div></section>
+ <aside class="panel"><h3 id="count"></h3>
+ <div class="row"><button id="clear">清空</button><button id="invert">反选</button><button id="objects">查看范围内对象</button></div>
+ <label><input type="checkbox" id="append"> 保留上次选区</label>
+ <hr><h3>编辑地形</h3><div class="muted">留空的字段保持原值。真空会清除温度、质量和病菌。</div>
+ <label>替换元素<select id="element"><option value="">保持不变</option></select></label>
+ <label>温度（°C）<input type="number" step="any" id="temp" placeholder="−273.15 至 9725.85"></label>
+ <label>质量（kg）<input type="number" step="any" id="mass" placeholder="0 至 1,000,000"></label>
+ <label>病菌数量<input type="number" id="germs" placeholder="输入 0 消毒"></label>
+ <label>可见度<select id="visible"><option value="">保持不变</option><option value="255">揭开迷雾</option><option value="0">隐藏</option></select></label>
+ <label>损伤<input type="number" step="any" id="damage" placeholder="0 至 1"></label>
+ <button id="apply" class="primary">应用到选区</button><button id="oxygen">填充氧气</button>
+ <button id="dig">清为真空</button><button id="reveal">全图可见</button>
+ </aside></div>`
+ const canvas=$('#map'),box=$('#viewport'),ctx=canvas.getContext('2d'),layer=$('#mode'),tool=$('#tool')
+ canvas.width=w;canvas.height=h
+ layer.value=state.layer||'元素';tool.value=state.tool||'框选'
+ const ids=new Set(Object.keys(elements).map(Number)),cache=new Map(),at=new Map()
+ for(const o of s.objects){
+  if(o.x<0||o.x>=w||o.y<0||o.y>=h)continue
+  const i=s.at(o);if(!at.has(i))at.set(i,[]);at.get(i).push(o)
+ }
+ const name=id=>cn[elements[id]]||elements[id]||'#'+id
+ function base(){
+  const mode=state.layer=layer.value
+  const visible=s.layers.get('GridVisible'),damage=s.layers.get('GridDamage')
+  for(let i=0;i<w*h;i++){
+   const {id,temp,mass,germs}=s.cell(i)
+   ids.add(id)
+   if(!cache.has(id))cache.set(id,palette[elements[id]]||'hsl('+Math.abs(id%360)+' 29% 46%)')
+   let color=cache.get(id)
+   if(mode==='温度')color='hsl('+Math.max(0,Math.min(240,210-(temp-260)*2))+' 74% 52%)'
+   if(mode==='质量'||mode==='病菌')color='hsl('+(mode==='质量'?186:320)+' 64% '+(6+Math.log10(1+(mode==='质量'?mass:germs))*14)+'%)'
+   if(mode==='可见度'&&visible)color='hsl(173 55% '+s.b[visible[0]+i]/3+'%)'
+   if(mode==='损伤'&&damage)color='hsl(14 80% '+(5+s.d.getFloat32(damage[0]+4*i,true)*70)+'%)'
+   ctx.fillStyle=color;ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  }
+  if($('#markers').checked)for(const [i,items] of at){
+   const c=items.some(o=>o.part('MinionIdentity'))?'#ff87ae':items.some(o=>o.part('Geyser'))?'#63fbd2':items.some(o=>o.name==='DigPlacer'||o.part('Constructable'))?'#ffc360':''
+   if(c){ctx.fillStyle=c;ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)}
+  }
+  state.image=ctx.getImageData(0,0,w,h)
+  draw()
+ }
+ function draw(){
+  ctx.putImageData(state.image,0,0);ctx.fillStyle='#95ffe5a0'
+  for(const i of cells)ctx.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  $('#count').textContent='已选 '+cells.size.toLocaleString()+' 格'
+ }
+ function transform(){canvas.style.transform='translate('+state.x+'px,'+state.y+'px) scale('+state.z+')'}
+ function fit(){state.z=Math.min(box.clientWidth/w,box.clientHeight/h);state.x=(box.clientWidth-w*state.z)/2;state.y=(box.clientHeight-h*state.z)/2;transform()}
+ function zoom(f,x=box.clientWidth/2,y=box.clientHeight/2){
+  const z=Math.min(55,Math.max(.2,state.z*f))
+  state.x=x-(x-state.x)*z/state.z;state.y=y-(y-state.y)*z/state.z;state.z=z;transform()
+ }
+ $('#fit').onclick=fit;$('#minus').onclick=()=>zoom(.75);$('#plus').onclick=()=>zoom(1.4)
+ box.onwheel=e=>{e.preventDefault();const r=box.getBoundingClientRect();zoom(e.deltaY>0?.84:1.2,e.clientX-r.left,e.clientY-r.top)}
+ box.oncontextmenu=e=>e.preventDefault()
+ let drag
+ const point=e=>{
+  const r=canvas.getBoundingClientRect()
+  return [Math.floor((e.clientX-r.left)/state.z),h-1-Math.floor((e.clientY-r.top)/state.z)]
+ }
+ const valid=(x,y)=>x>=0&&x<w&&y>=0&&y<h
+ function rect(a,b,x,y){
+  for(let j=Math.max(0,Math.min(y,b));j<=Math.min(h-1,Math.max(y,b));j++)
+   for(let k=Math.max(0,Math.min(x,a));k<=Math.min(w-1,Math.max(x,a));k++)drag.set(j*w+k)
+ }
+ function brush(x,y){
+  const size=+$('#size').value
+  rect(x-size,y-size,x+size,y+size);draw()
+ }
+ box.onpointerdown=e=>{
+  const [x,y]=point(e)
+  box.setPointerCapture(e.pointerId)
+  if(e.button||tool.value==='平移'){drag={pan:true,x:e.clientX-state.x,y:e.clientY-state.y};return}
+  if(!valid(x,y))return
+  if(!e.shiftKey&&!e.altKey&&!$('#append').checked)cells.clear()
+  drag={x,y,set:i=>e.altKey?cells.delete(i):cells.add(i)}
+  if(tool.value==='画笔')brush(x,y)
+  else if(tool.value==='框选'){drag.before=new Set(cells);rect(x,y,x,y);draw()}
+  else{
+   const first=y*w+x,id=s.cell(first).id
+   if(tool.value==='全图同元素'){
+    for(let i=0;i<w*h;i++)if(s.cell(i).id===id)drag.set(i)
+   }else{
+    const stack=[first],seen=new Set()
+    while(stack.length){
+     const i=stack.pop()
+     if(seen.has(i)||i<0||i>=w*h||s.cell(i).id!==id)continue
+     seen.add(i);drag.set(i);stack.push(i+w,i-w)
+     if(i%w)stack.push(i-1)
+     if(i%w<w-1)stack.push(i+1)
+    }
+   }
+   draw();drag=null
+  }
+ }
+ box.onpointermove=e=>{
+  const [x,y]=point(e)
+  if(drag?.pan){state.x=e.clientX-drag.x;state.y=e.clientY-drag.y;transform();return}
+  if(!valid(x,y))return
+  const i=y*w+x,c=s.cell(i)
+  $('#hover').textContent=x+', '+y+'　'+name(c.id)+'　'+(c.temp-273.15).toFixed(2)+' °C　'+c.mass.toFixed(3)+' kg　病菌 '+c.germs+'　'+(at.get(i)||[]).map(o=>o.name).join(' / ')
+  if(!drag)return
+  if(drag.before){cells.clear();for(const j of drag.before)cells.add(j);rect(drag.x,drag.y,x,y);draw()}
+  else brush(x,y)
+ }
+ box.onpointerup=box.onpointercancel=()=>drag=null
+ $('#clear').onclick=()=>{cells.clear();draw()}
+ $('#invert').onclick=()=>{for(let i=0;i<w*h;i++)cells.has(i)?cells.delete(i):cells.add(i);draw()}
+ $('#objects').onclick=()=>{
+  const items=[...cells].flatMap(i=>at.get(i)||[])
+  if(items.length)locate(items);else toast('选区内没有对象中心点')
+ }
+ $('#png').onclick=()=>{const a=document.createElement('a');a.download='map.png';a.href=canvas.toDataURL();a.click()}
+ layer.onchange=$('#markers').onchange=base;tool.onchange=()=>state.tool=tool.value
+ function apply(options,target=cells){
+  if(!target.size)return toast('请先选择地形')
+  if(!Object.keys(options).length)return toast('请先指定字段')
+  if((target.size>500||options.id!=null)&&!confirm('修改 '+target.size+' 格。地形变化不会移除建筑或生成掉落物，可能影响基地运行。继续？'))return
+  commit('地图 '+target.size+' 格 · '+Object.keys(options).join(' / '),()=>paint(s,target,options))
+ }
+ $('#apply').onclick=()=>{
+  const options={}
+  for(const [id,key] of Object.entries({temp:'temp',mass:'mass',germs:'germs',element:'id',visible:'GridVisible',damage:'GridDamage'})){
+   const input=$('#'+id)
+   if(input.validity.badInput)return toast('请检查输入值')
+   if(input.value!=='')options[key]=+input.value+(id==='temp'?273.15:0)
+  }
+  apply(options)
+ }
+ $('#oxygen').onclick=()=>apply({id:-1528777920,mass:1.8,temp:298.15,germs:0})
+ $('#dig').onclick=()=>apply({id:vacuum})
+ $('#reveal').onclick=()=>apply({GridVisible:255},new Set(Array.from({length:w*h},(_,i)=>i)))
+ state.z?transform():fit();base()
+ for(const id of [...ids].sort((a,b)=>name(a).localeCompare(name(b),'zh')))$('#element').add(new Option(name(id)+' · '+(elements[id]||id),id))
+}

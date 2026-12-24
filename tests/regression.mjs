@@ -1,0 +1,41 @@
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {openSave,patch,paint,finish,task,vacuum} from '../docs/core.mjs'
+import {archive,unpack} from '../docs/zip.mjs'
+import {fixture} from './fixture.mjs'
+const bytes=process.argv[2]?new Uint8Array(readFileSync(process.argv[2])):await fixture()
+const s=await openSave(bytes)
+const crew=s=>s.objects.filter(o=>o.part('MinionIdentity'))
+const field=(s,o,c,path)=>s.fields(o.part(c)).find(f=>f.path===path)
+const stress=(s,o)=>field(s,o,'MinionModifiers','状态.Stress')
+const first=crew(s).slice(0,2)
+assert.equal(first.length,2)
+const edits=first.map(o=>[stress(s,o),12.5])
+const after=patch(s,edits),expected=s.b.slice()
+for(const [f,value] of edits)new DataView(expected.buffer).setFloat32(f.p,value,true)
+assert.deepEqual(after.b,expected)
+const names=first.map(o=>[field(s,o,'MinionIdentity','MinionIdentity.name'),'测试较长名称'])
+const renamed=await openSave(await patch(s,names).bytes())
+for(const o of crew(renamed).slice(0,2))assert.equal(field(renamed,o,'MinionIdentity','MinionIdentity.name').v,'测试较长名称')
+const map=paint(s,[0,s.w*s.h-1],{mass:55})
+assert.equal(map.cell(0).mass,55)
+assert.deepEqual(map.cell(1),s.cell(1))
+assert.equal(map.cell(s.w*s.h-1).mass,55)
+assert.throws(()=>paint(s,[0],{mass:-1}))
+assert.throws(()=>patch(s,[[edits[0][0],NaN]]))
+await assert.rejects(openSave(bytes.slice(0,bytes.length-14)))
+const dig=s.objects.filter(o=>o.name==='DigPlacer'),build=s.objects.filter(o=>o.name.endsWith('UnderConstruction'))
+const done=await openSave(await finish(s).bytes())
+assert.equal(done.objects.filter(task).length,0)
+assert.equal(done.objects.length,s.objects.length-dig.length)
+const id=(s,o)=>o.part('KPrefabID')&&s.d.getInt32(o.part('KPrefabID').p,true)
+for(const o of build){
+ const result=done.objects.find(x=>x.name===o.name.slice(0,-17)&&x.x===o.x&&x.y===o.y&&id(s,o)===id(done,x))
+ assert.ok(result?.part('BuildingComplete'))
+ assert.ok(done.fields(result.part('Deconstructable')).some(f=>f.path.endsWith('.hash')))
+}
+for(const o of dig)if(!build.some(t=>t.name==='TileUnderConstruction'&&s.at(t)===s.at(o)))assert.equal(done.cell(s.at(o)).id,vacuum)
+const zip=archive(bytes,'测试')
+assert.deepEqual(await unpack(zip)[0].read(),bytes)
+assert.deepEqual((await openSave(await s.bytes())).b,s.b)
+console.log({crew:crew(s).length,dig:dig.length,build:build.length,objects:s.objects.length,remaining:done.objects.length})
