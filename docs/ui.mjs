@@ -208,6 +208,12 @@ function inspect(){
  if(tab==='库存明细')aside.insertAdjacentHTML('beforeend','<p>数量采用游戏内部单位。修改库存不会检查仓储容量或配方，请避免超载。</p>')
  if(!n){aside.insertAdjacentHTML('beforeend','<p>勾选左侧记录，可同时修改多个对象的同一参数。切换分类会清空选择。</p>');return}
  const sharedParts=chosen.every(r=>r.o)?new Set(chosen[0].o.parts.map(c=>c.key).filter(k=>chosen.every(r=>r.o.part(k)))):null
+ const blocks=new Map([['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygene','洗浴']])
+ if(tab==='日程')for(const row of rows)for(const f of row.fields){
+  if(!f.path.endsWith('.GroupId'))continue
+  const name=row.fields.find(g=>g.path===f.path.replace(/GroupId$/,'name'))?.v
+  if(name)blocks.set(f.v,name)
+ }
  const maps=chosen.map(r=>new Map(fields(r,sharedParts).map(f=>[f.path,f])))
  const common=[...maps[0].keys()].filter(k=>maps.every(m=>m.get(k)?.t===maps[0].get(k).t))
  const top=k=>/^(状态|属性|MinionIdentity.name|MinionResume.total|complete|blocks|Geyser\.|Storage\.|PrimaryElement\.|Prioritizable|.*GridEntity\.m_location)/.test(k)?0:1
@@ -240,7 +246,7 @@ function inspect(){
    const appearance=tab==='复制人'&&/^(外观|服饰)\./.test(fieldKey)
    const input=document.createElement(f.t===3||id||schedule||appearance?'select':'input')
    if(input.tagName==='SELECT'){
-    const options=appearance&&tab==='复制人'?[...new Set(rows.flatMap(r=>fields(r).filter(f=>f.path===fieldKey).map(f=>f.v)))].map(v=>[v,v]):id?Object.entries(elements):schedule?[['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygiene','洗浴']]:[[0,'否'],[1,'是']]
+    const options=appearance&&tab==='复制人'?[...new Set(rows.flatMap(r=>fields(r).filter(f=>f.path===fieldKey).map(f=>f.v)))].map(v=>[v,v]):id?Object.entries(elements):schedule?blocks:[[0,'否'],[1,'是']]
     input.add(new Option('请选择',''))
     for(const [v,k] of options)input.add(new Option(k,v))
    }else{input.type=f.t===12?'text':'number';input.step='any'}
@@ -323,7 +329,7 @@ function inspect(){
    label.append(cb,String(i+1));details.append(label)
   }
   const opts=document.createElement('select')
-  for(const [k,name] of [['Worktime','工作'],['Sleep','就寝'],['Recreation','休息'],['Hygiene','洗浴']])opts.add(new Option(name,k))
+  for(const [k,name] of blocks)opts.add(new Option(name,k))
   const b=document.createElement('button');b.textContent='应用排班'
   b.onclick=()=>{
    const slots=[...details.querySelectorAll('input:checked')].map(el=>'blocks['+el.value+'].')
